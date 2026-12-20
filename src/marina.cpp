@@ -1,0 +1,303 @@
+#include "marina.h"
+
+#include <windows.h>
+
+#include <atomic>
+
+#include "boats.h"
+#include "delivery.h"
+#include "dock.h"
+#include "fuel.h"
+#include "family.h"
+#include "game.h"
+#include "game_calls.h"
+#include "gifts.h"
+#include "hooks.h"
+#include "icons.h"
+#include "listing.h"
+#include "marinas.h"
+#include "menu.h"
+#include "names.h"
+#include "owned.h"
+#include "rows.h"
+#include "sale.h"
+#include "settings.h"
+#include "tables.h"
+#include "where.h"
+
+namespace marina {
+namespace {
+
+using marinas::kAll;
+using marinas::kCount;
+
+constexpr uint32_t kBuild = 1794606036;            // the only game build this was tested with
+constexpr uint32_t kViceGarageItem = 0x7647A500;   // one of ViceGarage's own
+uint8_t* g_base;
+std::atomic<bool> g_stop{false}, g_ready{false}, g_off{false};
+HANDLE g_keeper;
+
+// ViceGarage 0.3 wants the game functions it changes as the game made them, and ours can go in front of its hooks: so it goes first.
+// Our rows follow its rows at once, table by table: the game reads the save less than half a second after it has the tables, and drops
+// every marina it does not know then, with the boats in it.
+void letViceGarageGoFirst() {
+    if (GetFileAttributesW((settings::folder() + L"\\ViceGarage.asi").c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    ULONGLONG tables = 0;
+    while (!g_stop && !tables::has(g_base, kViceGarageItem)) {
+        // It puts its rows in as soon as the game has the tables. When it has not a good while later, it is off.
+        if (!tables && tables::loaded(g_base)) tables = GetTickCount64();
+        if (tables && GetTickCount64() - tables > 20000) return game::logf("ViceGarage is installed but did not start");
+        tables::keep(g_base, true);
+        Sleep(5);
+    }
+}
+
+// Parq gives up when another mod has a game function it wants, and the cars in its garages are lost then. Ours can go in front of its hooks.
+// ViceGarage waits for it as well, but need not be there.
+void letParqGoFirst() {
+    WIN32_FIND_DATAW f;
+    const HANDLE h = FindFirstFileW((settings::folder() + L"\\vise-parq-garage*.asi").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return;
+    FindClose(h);
+    for (int i = 0; i < 1000 && !g_stop && !hooks::othersIn(); i++) Sleep(10);
+    game::logf(hooks::othersIn() ? "Parq is here too: ours goes in front of its hooks" : "Parq is installed but did not start its garages");
+}
+
+// Runs from the mod's start: the rows must be there before a save that holds a marina is read. Puts them back if the game reads its
+// tables again. The thread holds the module until VISE stops the mod.
+DWORD WINAPI keepRows(void* module) {
+    settings::load(module);
+    while (!g_stop && !(g_base = host::gameBase())) Sleep(10);
+    if (!g_stop)
+        if (const char* no = hooks::guard(g_base)) game::logf("the marinas may come too late for a save: %s", no);
+#ifdef VGB_TEST_LATE  // a test build: this thread sleeps while the save is read
+    while (!g_stop && !tables::has(g_base, kAll[0].item)) Sleep(100);
+#endif
+    if (!g_stop) letParqGoFirst();
+    if (!g_stop) letViceGarageGoFirst();
+    if (!g_stop) {
+        tables::keep(g_base);  // before anything else
+        const char* why = hooks::add(g_base);
+        g_off = why != nullptr;
+        if (why) game::logf("the marinas are off: %s", why);
+        bool named = false;
+        ULONGLONG waiting = GetTickCount64(), told = 0;
+        while (!why && !g_stop) {
+            const bool all = tables::keep(g_base);
+            if (all && listing::add(g_base)) {
+                const settings::Settings s = settings::now();
+                for (int g = 0; g < kCount; g++) listing::setPrice(g, s.dollars[g]);
+            }
+            if (all && !named) {  // after the rows: those are in a hurry
+                named = true;
+                if (const char* no = names::add()) game::logf("the marinas have no names: %s", no);
+                if (const char* no = delivery::add()) game::logf("the delivery app can't refuse a boat: %s", no);
+                if (const char* no = icons::answer()) game::logf("the app's buttons don't work for the marinas: %s", no);
+                else if (const char* not_ = icons::onMap()) game::logf("the map can't go to the marinas: %s", not_);
+            }
+            g_ready = all;
+            const ULONGLONG now = GetTickCount64();
+            if (all) waiting = now, told = 0, g_off = false;
+            else if (now - waiting > 60000 && (!told || now - told > 300000)) told = now, g_off = true, game::logf("the marinas are off for now: %s", tables::whyNot());
+            settings::save();
+            Sleep(5);
+        }
+        settings::save();
+        g_ready = false;
+        tables::takePlacesOut();
+    }
+    FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
+}
+
+bool owns(int g) {
+    for (uint32_t who : {calls::kOwnerA, calls::kOwnerB})
+        if (calls::ownedCount(who, kAll[g].item) > 0) return true;
+    return false;
+}
+
+// The furthest home, from the game's property list.
+int homeOwned() {
+    constexpr uint32_t kStride = 0x40, kHomes[6] = {0, 0, 0x2BFC1C7D, 0x3BBF01DD, 0x5C9C70E7, 0x01C675FB};
+    const uint8_t* list = g_base + where::rva(where::kProperties);
+    uint8_t* p = nullptr;
+    uint16_t n = 0;
+    bool has[6] = {};
+    if (!rows::copy(&p, list, 8) || !rows::copy(&n, list + 8, 2) || !p) return 0;
+    uint32_t r[kStride / 4];
+    for (int i = 0; i < n && rows::copy(r, p + size_t(i) * kStride, kStride); i++)
+        for (int h = 2; h < 6; h++) has[h] |= r[0] == kHomes[h] && r[2] == 2;
+    return sale::homeReached(has);
+}
+
+// Says to the game what it says by itself at its own garages, when the player comes to a marina and goes.
+class AtMarinas {
+public:
+    // After a hot reload: the game goes by what the copy before told it, so this one goes on from there.
+    void goOn() {
+        char t[40] = "";
+        unsigned who = 0;
+        int at = -1, berths = 0;
+        if (!GetEnvironmentVariableA(kTold, t, sizeof(t)) || sscanf_s(t, "%d %u %d", &at, &who, &berths) != 3 || at < 0 || at >= kCount || !who) return;
+        at_ = at, who_ = who, berths_ = berths != 0;
+        game::logf("the player was at %s already", kAll[at_].name);
+    }
+    void saveLoaded() { at_ = -1, berths_ = false, remember(); }
+    void look(const calls::Vec& p, const bool (&owned)[kCount]) {
+        int here = sale::nearBy(p.x, p.y, at_);
+        if (here >= 0 && !owned[here]) here = -1;
+        const uint32_t who = hooks::who();
+        if (here != at_ || (at_ >= 0 && who && who != who_)) {
+            if (at_ >= 0) {
+                if (berths_) say(hooks::leave, hooks::kAtSpots);
+                say(hooks::leave, hooks::kOnProperty), say(hooks::leave, hooks::kNear);
+                game::logf("the player left %s", kAll[at_].name);
+            }
+            at_ = who ? here : -1, who_ = who, berths_ = false;
+            if (at_ >= 0) {
+                say(hooks::enter, hooks::kNear), say(hooks::enter, hooks::kOnProperty);
+                game::logf("the player is at %s", kAll[at_].name);
+            }
+            remember();
+        }
+        if (at_ < 0) return;
+        if (const bool b = sale::atBerths(at_, p.x, p.y, berths_); b != berths_) berths_ = b, say(b ? hooks::enter : hooks::leave, hooks::kAtSpots), remember();
+    }
+    // The game puts stored vehicles out frozen and lets them go when it hears that the player came into the garage itself; then that they left
+    // again, as the player has to go slowly until it does.
+    void letGo(const calls::Handle& ped) {
+        if (at_ < 0 || GetTickCount64() < next_) return;
+        next_ = GetTickCount64() + 100;
+        const auto held = [&] { const calls::Handle v = calls::vehicleOf(ped); return v && calls::frozen(v); };
+        if (!held()) return;
+        say(hooks::enter, hooks::kInGarage);
+        bool still = true;
+        for (const ULONGLONG end = GetTickCount64() + 2000; still && GetTickCount64() < end; still = held()) host::wait(0);
+        say(hooks::leave, hooks::kInGarage);
+        game::logf(still ? "the game did not let the moored boat go" : "the moored boats can be driven");
+        if (still) next_ = GetTickCount64() + 5000;
+    }
+private:
+    static constexpr const char* kTold = "ViceGarageBoats-at";
+    static constexpr uint32_t kGarageArea = 0x6622AA8C;  // the copied garage's inside, which the berths still name
+    void say(void (*f)(uint32_t, uint32_t, uint32_t, uint32_t), uint32_t kind) const { f(kAll[at_].place, kind, who_, kind == hooks::kInGarage ? kGarageArea : kAll[at_].area); }
+    void remember() const {
+        char t[40];
+        snprintf(t, sizeof(t), "%d %u %d", at_, who_, berths_ ? 1 : 0);
+        SetEnvironmentVariableA(kTold, t);
+    }
+    int at_ = -1;
+    uint32_t who_ = 0;
+    bool berths_ = false;
+    ULONGLONG next_ = 0;
+};
+
+void tellOwnBoats() {  // the delivery app may list these
+    static owned::List all;
+    static int had = -1;
+    if (!owned::read(g_base, all)) return;
+    uint64_t models[40];
+    int n = 0, boatsOwned = 0;
+    for (int i = 0; i < all.count; i++) {
+        if (!all.all[i].boat) continue;
+        boatsOwned++;
+        const boats::Kind* k = boats::byItem(all.all[i].key);
+        const uint64_t model = host::native(0x745232A5EAF4CDBFull, {k->model});
+        bool known = !model;
+        for (int j = 0; j < n; j++) known |= models[j] == model;
+        if (!known && n < 40) models[n++] = model;
+    }
+    hooks::ownBoats(models, n);
+    if (boatsOwned != had) had = boatsOwned, game::logf("%d boats registered, of %d vehicles", boatsOwned, all.count);
+}
+
+}  // namespace
+
+const char* supported() {
+    return host::gameBuild() == kBuild ? where::look(host::gameBase()) : "this game build isn't supported (1.0.2.1 is needed)";
+}
+
+bool start() {
+    HMODULE h = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&keepRows), &h)) return false;
+    g_keeper = CreateThread(nullptr, 0, keepRows, h, 0, nullptr);
+    if (!g_keeper) FreeLibrary(h);
+    return g_keeper != nullptr;
+}
+
+void stop() {
+    g_stop = true;
+    if (!g_keeper) return;
+    WaitForSingleObject(g_keeper, 2000);
+    CloseHandle(g_keeper);
+    g_keeper = nullptr;
+    host::unlink();
+}
+
+void script() {
+    for (bool told = false; !g_ready; host::wait(0)) {
+        family::keep();
+        if (told || !g_off || !calls::exists(calls::player())) continue;
+        told = true;
+        host::notify("The marinas are off. Boats moored there are lost if the game saves now. Close the game without saving; vise.log says why.");
+    }
+    if (!tables::placesIn()) tables::addPlaces();  // a hot reload in the middle of the game
+    sale::HomeGate gate;
+    AtMarinas at;
+    at.goOn();
+    bool owned[kCount] = {};
+    bool noFlag[kCount] = {};
+    int loads = hooks::loads(), had = -1;
+    ULONGLONG look = 0;
+    for (;; host::wait(0)) {
+        family::keep();
+        const ULONGLONG now = GetTickCount64();
+        if (loads != hooks::loads()) {
+            loads = hooks::loads(), had = -1, look = 0;
+            for (bool& o : owned) o = false;
+            for (bool& f : noFlag) f = false;
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), fuel::saveLoaded();
+        }
+        const calls::Handle ped = calls::player();
+        const bool playing = calls::exists(ped) && tables::placesIn();
+        if (playing) at.letGo(ped);
+        if (now < look) continue;
+        look = now + 250;
+        if (playing) {
+            const calls::Vec p = calls::position(ped);
+            hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z});
+            if (p.x != 0 || p.y != 0) at.look(p, owned);
+        }
+        const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
+        const bool sure = gate.settled();
+        int has = 0;
+        for (int g = 0; g < kCount; g++) {
+            has += owned[g] = playing && owns(g);
+            menu::set(g, !sure ? menu::State::unknown : owned[g] ? menu::State::owned : sale::onSale(g, home) ? menu::State::forSale : menu::State::notYet);
+        }
+        if (!playing) continue;
+        tellOwnBoats();
+        fuel::look(g_base, ped, calls::position(ped));
+        if (sure) dock::look(g_base, ped, calls::position(ped), owned);  // not before it is certain what the player owns
+        for (int g = 0; g < kCount; g++)
+            if (menu::wanted(g)) {  // for free, from the menu
+                if (!owned[g]) game::logf("%s given: %s", kAll[g].name, gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");
+                menu::done(g);
+            }
+        if (sure && has != had) had = has, game::logf("%d of %d marinas owned, home %d reached", has, kCount, home);
+        for (int g = 0; g < kCount; g++) {
+            const bool forSale = home && sale::onSale(g, home);
+            icons::keep(g, sale::iconFor(owned[g], forSale));
+            if (!sure || !(forSale || owned[g])) continue;
+            if (listing::unlocked(g) < 0 && !noFlag[g]) {
+                noFlag[g] = true;  // once for each save
+                if (!listing::addFlag(g)) game::logf("%s can't be in the app: the game's table of flags is not as expected", kAll[g].name);
+            }
+            if (listing::unlocked(g) == 0) {
+                listing::unlock(g);
+                game::logf("%s is now in the app: %s", kAll[g].name, listing::unlocked(g) == 1 ? "yes" : "NO");
+            }
+        }
+    }
+}
+
+}  // namespace marina

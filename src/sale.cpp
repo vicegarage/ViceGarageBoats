@@ -1,0 +1,50 @@
+#include "sale.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "marinas.h"
+
+namespace sale {
+
+int homeReached(const bool (&ownsHome)[6]) {
+    for (int home = 5; home >= 2; home--)
+        if (ownsHome[home]) return home;
+    return 0;
+}
+int HomeGate::ask(uint64_t nowMs, bool playing, int home) {
+    if (!playing) since_ = 0;
+    else if (!since_ || home != home_) since_ = nowMs, home_ = home;
+    settled_ = since_ && nowMs - since_ >= 3000;
+    return settled_ ? home_ : 0;
+}
+bool onSale(int marina, int home) { return home >= marinas::kAll[marina].home; }
+
+uint32_t otherPrice(uint32_t dollars, int way) {
+    const uint32_t from = way < 0 && dollars ? dollars - 1 : dollars;  // down from a border: the steps below it
+    const uint32_t step = from < 20000 ? 500 : from < 200000 ? 5000 : from < 2000000 ? 50000 : 500000;
+    if (way < 0) return dollars ? from / step * step : 0;
+    return std::min((dollars / step + 1) * step, kMostDollars);
+}
+
+uint32_t registerFee(uint32_t price, uint32_t percent) {
+    const uint64_t fortieths = price <= 100000 ? uint64_t(price) * 10 : 1000000 + uint64_t(price);  // a quarter, and beyond $100,000 a fortieth
+    const uint64_t whole = std::min<uint64_t>((fortieths + 1999) / 2000 * 50, 100000);
+    return static_cast<uint32_t>(whole * percent / 100);
+}
+
+static float toBerths(int marina, float x, float y) {
+    float least = 1e9f;
+    for (int i = 0; i < marinas::kAll[marina].count; i++)
+        least = std::min(least, std::hypot(marinas::kAll[marina].berths[i].x - x, marinas::kAll[marina].berths[i].y - y));
+    return least;
+}
+int nearBy(float x, float y, int before) {
+    if (before >= 0 && toBerths(before, x, y) < 230) return before;
+    for (int m = 0; m < marinas::kCount; m++)
+        if (toBerths(m, x, y) < 200) return m;
+    return -1;
+}
+bool atBerths(int marina, float x, float y, bool before) { return toBerths(marina, x, y) < (before ? 25 : 15); }
+
+}  // namespace sale

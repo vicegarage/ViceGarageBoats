@@ -1,0 +1,20 @@
+// The marinas, their berths and the boats in the game's own tables.
+#pragma once
+#include <windows.h>
+
+#include <cstdint>
+
+namespace tables {
+
+// From the mod's own thread, again and again: the game reads its tables anew at times. True when all of ours is in.
+bool keep(uint8_t* gameBase, bool afterViceGarage = false);  // afterViceGarage: only the tables that have ViceGarage's rows already
+void makeSure();  // all in right now, on the game's thread that is about to read a save
+bool has(uint8_t* gameBase, uint32_t item);  // whether that item is in the tables, as ViceGarage's are once it has started
+bool loaded(uint8_t* gameBase);  // whether the game has read its tables
+const char* whyNot();  // what keeps ours out, for the log
+// The table of places belongs to the game, which frees it: ours are in it only from its reading to its freeing.
+void addPlaces();
+void takePlacesOut();
+bool placesIn();
+
+}  // namespace tables

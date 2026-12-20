@@ -30,12 +30,15 @@ bool g_low = false;
 void finish(uint8_t* base, uint32_t inventory, const Tank& t, uint64_t now) {
     const calls::Handle boat = g_boat;
     g_boat = {};
-    const uint32_t dollars = g_filling.owed(now);
+    uint32_t dollars = g_filling.owed(now);
     if (!dollars) return;
     char s[120];
-    if (owned::Money m; owned::money(base, m) && gifts::spend(inventory, m, dollars)) {
-        const bool all = g_filling.done(now);
-        snprintf(s, sizeof(s), all && !g_filling.short_of() ? "The tank is full. The fuel was $%u." : all ? "You have no money for more fuel. It was $%u." : "The fuel was $%u.", dollars);
+    owned::Money m;
+    const bool found = owned::money(base, m), spent = found && m.dollars < dollars;  // on something else in the meantime
+    if (spent) dollars = static_cast<uint32_t>(m.dollars), fill(boat, g_filling.bought(dollars) / t.room);
+    if (found && (!dollars || gifts::spend(inventory, m, dollars))) {
+        const bool all = spent || g_filling.done(now);
+        snprintf(s, sizeof(s), all && !spent && !g_filling.short_of() ? "The tank is full. The fuel was $%u." : all ? "You have no money for more fuel. It was $%u." : "The fuel was $%u.", dollars);
     } else {
         fill(boat, g_filling.from() / t.room);  // not paid for
         snprintf(s, sizeof(s), "The fuel could not be paid for.");

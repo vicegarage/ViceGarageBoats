@@ -295,9 +295,9 @@ void script() {
             else showAgain = now + 30000;
         }
         tellOwnBoats();
-        fuel::look(g_base, ped, calls::position(ped));
         if (sure) dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned);
         if (sure) dock::look(g_base, ped, calls::position(ped), owned);  // not before it is certain what the player owns
+        fuel::look(g_base, ped, calls::position(ped));  // after the dock, which may take money
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu
                 if (!owned[g]) game::logf("%s given: %s", kAll[g].name, gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");

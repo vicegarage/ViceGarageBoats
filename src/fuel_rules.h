@@ -24,6 +24,7 @@ public:
     uint32_t owed(uint64_t nowMs) const { return price(level(nowMs) - from_); }
     bool short_of() const { return to_ < tank_; }  // the money does not last for a full tank
     float from() const { return from_; }
+    float bought(uint32_t dollars) const { return from_ + dollars / kDollars; }  // what is in the tank for that much
 private:
     uint64_t since_ = 0;
     float tank_ = 0, from_ = 0, to_ = 0;

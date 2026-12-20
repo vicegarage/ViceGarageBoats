@@ -33,6 +33,14 @@ constexpr uint32_t berthName(int i) {
     s[16] = static_cast<char>('0' + i / 10), s[17] = static_cast<char>('0' + i % 10);
     return textKey(s);
 }
+constexpr int kCarSlots = 20;  // the game's own for cars: "slotid_vehicle_0" to 19
+constexpr uint32_t carSlotName(int i) {
+    char s[] = "slotid_vehicle_00";
+    if (i < 10) s[15] = static_cast<char>('0' + i), s[16] = 0;
+    else s[15] = static_cast<char>('0' + i / 10), s[16] = static_cast<char>('0' + i % 10);
+    return textKey(s);
+}
+static_assert(carSlotName(3) == textKey("slotid_vehicle_3") && carSlotName(19) == textKey("slotid_vehicle_19"));
 
 // Measured in the game: 14 x 6 m of open water each, the stern to the quay, and 25 m free ahead.
 inline constexpr Berth kGellhorn[] = {

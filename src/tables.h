@@ -15,6 +15,7 @@ const char* whyNot();  // what keeps ours out, for the log
 // The table of places belongs to the game, which frees it: ours are in it only from its reading to its freeing.
 void addPlaces();
 void takePlacesOut();
+void withParq();  // Parq is installed: before anything else here
 bool placesIn();
 
 }  // namespace tables

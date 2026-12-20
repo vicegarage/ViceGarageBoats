@@ -60,11 +60,13 @@ void letViceGarageGoFirst() {
 
 // Parq gives up when another mod has a game function it wants, and the cars in its garages are lost then. Ours can go in front of its hooks.
 // ViceGarage waits for it as well, but need not be there.
-void letParqGoFirst() {
+bool parqInstalled() {
     WIN32_FIND_DATAW f;
     const HANDLE h = FindFirstFileW((settings::folder() + L"\\vise-parq-garage*.asi").c_str(), &f);
-    if (h == INVALID_HANDLE_VALUE) return;
-    FindClose(h);
+    return h != INVALID_HANDLE_VALUE && FindClose(h);
+}
+void letParqGoFirst() {
+    if (!parqInstalled()) return;
     for (int i = 0; i < 1000 && !g_stop && !hooks::othersIn(); i++) Sleep(10);
     game::logf(hooks::othersIn() ? "Parq is here too: ours goes in front of its hooks" : "Parq is installed but did not start its garages");
 }
@@ -73,6 +75,7 @@ void letParqGoFirst() {
 // tables again. The thread holds the module until VISE stops the mod.
 DWORD WINAPI keepRows(void* module) {
     settings::load(module);
+    if (parqInstalled()) tables::withParq();
     while (!g_stop && !(g_base = host::gameBase())) Sleep(10);
     if (!g_stop)
         if (const char* no = hooks::guard(g_base)) game::logf("the marinas may come too late for a save: %s", no);

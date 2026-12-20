@@ -123,16 +123,27 @@ struct Slot { uint32_t name, one, any; };
 struct PriceSlot { uint32_t hash, name, zero, one, rest[4]; };
 struct List { void* at; uint16_t count, room; };
 constexpr int kMostSlots = 512;
+// Parq (vise-parq) adds car slots to the same list. It takes one with 20 or more for done, replaces a shorter one of items, and refuses one of
+// prices with 5 to 19: the game's 2 and the berths would be 17, and the cars in its garages lost. So its 20 go in with the berths.
+bool g_parq = false;
+constexpr int kMostNames = kBerths + marinas::kCarSlots;
+int slotNames(uint32_t* out) {
+    int n = 0;
+    for (int b = 0; b < kBerths; b++) out[n++] = marinas::berthName(b);
+    for (int c = 0; g_parq && c < marinas::kCarSlots; c++) out[n++] = marinas::carSlotName(c);
+    return n;
+}
 
 // The berths behind the slots the two-car garages have, whoever put those there. They mean nothing to a place without such points.
 bool berthSlots(uint8_t* layout) {
     List l;
     if (!copy(&l, layout + 0x18, sizeof(l)) || !l.count || l.count > kMostSlots) return false;
-    auto* s = reinterpret_cast<Slot*>(memory((size_t(l.count) + kBerths) * sizeof(Slot)));
+    auto* s = reinterpret_cast<Slot*>(memory((size_t(l.count) + kMostNames) * sizeof(Slot)));
     if (!s || !copy(s, l.at, l.count * sizeof(Slot))) return release(s), false;
     int n = l.count;
-    for (int b = 0; b < kBerths; b++)
-        if (std::none_of(s, s + n, [&](const Slot& a) { return a.name == marinas::berthName(b); })) s[n++] = {marinas::berthName(b), 1, 0xFFFFFFFF};
+    uint32_t names[kMostNames];
+    for (int i = 0, m = slotNames(names); i < m; i++)
+        if (std::none_of(s, s + n, [&](const Slot& a) { return a.name == names[i]; })) s[n++] = {names[i], 1, 0xFFFFFFFF};
     if (n == l.count) return release(s), true;  // a hot reload
     std::sort(s, s + n, [](const Slot& a, const Slot& b) { return a.name < b.name; });
     publish(layout + 0x18, layout + 0x20, s, n);
@@ -144,13 +155,14 @@ bool berthPrices(uint8_t* row) {
     if (!copy(head, at<void*>(row + 0x20), sizeof(head)) || at<uint32_t>(head) != kSlotItem || !copy(&l.at, head + 0x18, 8)) return false;
     const uint32_t had = at<uint32_t>(head + 0x10);
     if (had < 2 || had > kMostSlots) return false;
-    uint8_t* entry = memory(0x30 + (size_t(had) + kBerths) * sizeof(PriceSlot));
+    uint8_t* entry = memory(0x30 + (size_t(had) + kMostNames) * sizeof(PriceSlot));
     if (!entry) return false;
     auto* s = reinterpret_cast<PriceSlot*>(entry + 0x30);
     if (!copy(s, l.at, had * sizeof(PriceSlot))) return release(entry), false;
     int n = static_cast<int>(had);
-    for (int b = 0; b < kBerths; b++)
-        if (std::none_of(s, s + n, [&](const PriceSlot& a) { return a.name == marinas::berthName(b); })) s[n++] = {marinas::berthName(b) ^ kSlotItem, marinas::berthName(b), 0, 1, {}};
+    uint32_t names[kMostNames];
+    for (int i = 0, m = slotNames(names); i < m; i++)
+        if (std::none_of(s, s + n, [&](const PriceSlot& a) { return a.name == names[i]; })) s[n++] = {names[i] ^ kSlotItem, names[i], 0, 1, {}};
     if (n == static_cast<int>(had)) return release(entry), true;
     std::sort(s, s + n, [](const PriceSlot& a, const PriceSlot& b) { return a.hash < b.hash; });
     memcpy(entry, head, sizeof(head));
@@ -290,6 +302,7 @@ void makeSure() {
     if (const int what = !all ? 2 : late; what != said) said = what, game::logf(!all ? "a save is read without the marinas: %s" : late ? "the marinas went in just before the save was read" : "the marinas were in before the save was read", whyNot());
 }
 
+void withParq() { g_parq = true; }
 bool placesIn() { return ours(kPlaces); }
 void addPlaces() {
     const Lock lock;

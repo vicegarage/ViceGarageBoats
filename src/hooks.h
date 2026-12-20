@@ -29,7 +29,7 @@ int loads();  // goes up each time the game reads its places anew or frees them:
 constexpr uint32_t kNear = 0xE180731F, kOnProperty = 0xA7BCE98F, kAtSpots = 0xC604915F, kInGarage = 0x216993EA;
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
-uint32_t who();  // the character played, as the game last said for any place. 0: it has not said yet
+
 
 // The nearest water for a boat of that length by the player. Script threads only.
 boats::Spot waterByPlayer(float length);

@@ -185,11 +185,6 @@ bool solidAt(float x, float y, float height) {
 // ---- the player at a place ----
 using Moved = void (*)(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 Moved o_enter, o_leave;
-std::atomic<uint32_t> g_who{0};
-void hkEnter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) {
-    if (kind == kNear) g_who = who;
-    o_enter(place, kind, who, area);
-}
 
 }  // namespace
 
@@ -209,7 +204,6 @@ bool isOwn(uint64_t a, uint64_t b) {
     return found && (a || b);
 }
 int loads() { return g_loads; }
-uint32_t who() { return g_who; }
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_enter(place, kind, who, area); }
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_leave(place, kind, who, area); }
 
@@ -266,7 +260,7 @@ const char* add(uint8_t* gameBase) {
     const struct { uint32_t at; void* to; void* was; } all[] = {
         {where::rva(where::kFreePlaces), p(&hkFree), &o_free}, {where::rva(where::kExitPlaces), p(&hkExit), &o_exit},   {where::rva(where::kFreeSpots), p(&hkSpots), &o_spots},
         {where::rva(where::kNearest), p(&hkNearest), &o_nearest}, {where::rva(where::kIsBoat), p(&hkIs<0>), &o_is[0]},  {where::rva(where::kIsJetski), p(&hkIs<1>), &o_is[1]},
-        {where::rva(where::kEquip), p(&hkEquip), &o_equip}, {where::rva(where::kEnter), p(&hkEnter), &o_enter},       {where::rva(where::kBuildList), p(&hkBuild), &o_build}};
+        {where::rva(where::kEquip), p(&hkEquip), &o_equip},       {where::rva(where::kBuildList), p(&hkBuild), &o_build}};
     for (int i = 0; i < 300; i++) {  // after a reload the older copy's hooks may still be there for a moment
         bool clean = true;
         for (const auto& h : all) clean &= over::free(h.at);
@@ -274,6 +268,7 @@ const char* add(uint8_t* gameBase) {
         Sleep(10);
     }
     static char why[120];
+    o_enter = reinterpret_cast<Moved>(g_base + where::rva(where::kEnter));
     o_leave = reinterpret_cast<Moved>(g_base + where::rva(where::kLeave));
     for (const auto& h : all)
         if (const char* no = over::free(h.at) ? host::hook(h.at, h.to, static_cast<void**>(h.was)) : "another mod has it") {

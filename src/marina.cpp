@@ -154,10 +154,9 @@ public:
         game::logf("the player was at %s already", kAll[at_].name);
     }
     void saveLoaded() { at_ = -1, berths_ = false, remember(); }
-    void look(const calls::Vec& p, const bool (&owned)[kCount]) {
+    void look(const calls::Vec& p, uint32_t who, const bool (&owned)[kCount]) {  // who: the character played
         int here = sale::nearBy(p.x, p.y, at_);
         if (here >= 0 && !owned[here]) here = -1;
-        const uint32_t who = hooks::who();
         if (here != at_ || (at_ >= 0 && who && who != who_)) {
             if (at_ >= 0) {
                 if (berths_) say(hooks::leave, hooks::kAtSpots);
@@ -278,7 +277,7 @@ void script() {
         if (playing) {
             const calls::Vec p = calls::position(ped);
             hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::freeBerths(g_base, owned) > 0});
-            if (p.x != 0 || p.y != 0) at.look(p, owned);
+            if (p.x != 0 || p.y != 0) at.look(p, owned::whoOf(calls::inventoryOf(ped)), owned);
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
         const bool sure = gate.settled();

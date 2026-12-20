@@ -19,6 +19,7 @@
 #include "menu.h"
 #include "names.h"
 #include "owned.h"
+#include "pictures.h"
 #include "rows.h"
 #include "sale.h"
 #include "settings.h"
@@ -247,7 +248,8 @@ void script() {
     bool owned[kCount] = {};
     bool noFlag[kCount] = {};
     int loads = hooks::loads(), had = -1;
-    ULONGLONG look = 0;
+    ULONGLONG look = 0, showAgain = 0;
+    int shown = 0;
     for (;; host::wait(0)) {
         family::keep(), delivery::say();
         const ULONGLONG now = GetTickCount64();
@@ -275,6 +277,10 @@ void script() {
             menu::set(g, !sure ? menu::State::unknown : owned[g] ? menu::State::owned : sale::onSale(g, home) ? menu::State::forSale : menu::State::notYet);
         }
         if (!playing) continue;
+        if (shown < kCount && now >= showAgain) {  // one at a time: it takes a moment
+            if (pictures::show(shown)) shown++;
+            else showAgain = now + 30000;
+        }
         tellOwnBoats();
         fuel::look(g_base, ped, calls::position(ped));
         if (sure) dock::look(g_base, ped, calls::position(ped), owned);  // not before it is certain what the player owns

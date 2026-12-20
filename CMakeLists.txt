@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ViceGarageBoats CXX)
+project(ViceGarageBoats CXX RC)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "ViceGarageBoats is x64 only (configure with -A x64)")
@@ -15,6 +15,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(ViceGarageBoats SHARED
   src/main.cpp src/entry.cpp src/host.cpp
   src/marina.cpp src/dock.cpp src/delivery.cpp src/fuel.cpp src/fuel_rules.cpp src/tables.cpp src/hooks.cpp src/owned.cpp src/gifts.cpp src/listing.cpp src/names.cpp src/icons.cpp
+  src/pictures.cpp src/pictures.rc src/paint.cpp
   src/boat_rules.cpp src/sale.cpp src/find.cpp src/where.cpp src/settings.cpp src/property_rules.cpp
   src/menu.cpp src/family.cpp src/family_page.cpp)
 target_include_directories(ViceGarageBoats PRIVATE

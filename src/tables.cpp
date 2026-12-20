@@ -8,6 +8,7 @@
 #include "boats.h"
 #include "game.h"
 #include "marinas.h"
+#include "pictures.h"
 #include "property_rules.h"
 #include "owned.h"
 #include "rows.h"
@@ -114,6 +115,7 @@ bool pointsOf(uint8_t* row, const Marina& m) {
     }
     at<uint64_t>(row + 0x58) = reinterpret_cast<uint64_t>(points);
     at<uint32_t>(row + 0x60) = static_cast<uint32_t>(n | n << 16);
+    if (uint32_t* picture = pictures::nameOf(static_cast<int>(&m - marinas::kAll))) at<void*>(row + 0x18) = picture, at<uint32_t>(row + 0x20) = 0x00010001;
     return true;
 }
 

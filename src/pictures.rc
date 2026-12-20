@@ -1,0 +1,5 @@
+// Photographs of the marinas, taken in the game, 512 x 512 in the form paint::unpack reads. The number is the home the marina is sold from.
+2 RCDATA "pictures/marina2.bc1"
+3 RCDATA "pictures/marina3.bc1"
+4 RCDATA "pictures/marina4.bc1"
+5 RCDATA "pictures/marina5.bc1"

@@ -45,8 +45,9 @@ Berths berths(uint8_t* base, int dock, const bool (&owned)[kCount]) {
 
 // What the game writes itself into the item of a vehicle it registers, and changes when the vehicle comes into use or is put away.
 void write(uint8_t* item, int at, uint32_t v) { rows::copy(item + at, &v, 4); }
-void setInUse(uint8_t* item, uint32_t who) { write(item, 0x54, 0), write(item, 0x58, who), write(item, 0x6C, 0x800), write(item, 0x70, 0); }
-void setAway(uint8_t* item, uint32_t space, uint32_t garage) { write(item, 0x54, space), write(item, 0x58, 0), write(item, 0x6C, 0x20), write(item, 0x70, garage); }
+// +44: it is the one its character uses. Without that the delivery app has "Empty" under the player's own vehicles.
+void setInUse(uint8_t* item, uint32_t who) { write(item, 0x44, 1), write(item, 0x54, 0), write(item, 0x58, who), write(item, 0x6C, 0x800), write(item, 0x70, 0); }
+void setAway(uint8_t* item, uint32_t space, uint32_t garage) { write(item, 0x44, 0), write(item, 0x54, space), write(item, 0x58, 0), write(item, 0x6C, 0x20), write(item, 0x70, garage); }
 
 owned::List g_all;
 const owned::Vehicle* find(uint8_t* base, uint32_t lo, uint32_t hi) { return owned::read(base, g_all) ? g_all.byId(lo, hi) : nullptr; }

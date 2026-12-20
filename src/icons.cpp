@@ -48,7 +48,9 @@ float* hkPositionOf(float* out, uint32_t place, uint64_t a, uint64_t b) {
 
 // "View on map": the map goes to a place only when it finds it among the places of its groups. This is the group with the
 // game's garages; ours are put behind them, in a copy of the list.
-constexpr uint32_t kGarages = 0xD5DA9DC6;
+// The garages the player owns are in a second group as well, and the way up from one of those leads there.
+constexpr uint32_t kGarages = 0xD5DA9DC6, kOwnedGarages = 0xC2AEC813;
+uint32_t g_sentToOwned = 0;  // of ours, the one whose way was given last, if that led to the second group
 struct Entry { uint32_t place, set; uint64_t unused; float x, y, z, x2; };
 struct Entries { const Entry* first; uint32_t count, size; };
 static_assert(sizeof(Entry) == 0x20 && sizeof(Entries) == 0x10);
@@ -57,12 +59,12 @@ Entries* hkEntries(Entries* out, uint32_t group, uint8_t* found) {  // only the 
     Entries* r = o_entries(out, group, found);
     constexpr uint32_t kRoom = 64;
     static Entry all[kRoom];
-    if (group != kGarages || !out->first || out->size != sizeof(Entry) || out->count > kRoom - marinas::kCount) return r;
+    if ((group != kGarages && group != kOwnedGarages) || !out->first || out->size != sizeof(Entry) || out->count > kRoom - marinas::kCount) return r;
     if (!rows::copy(all, out->first, out->count * sizeof(Entry))) return r;
     uint32_t n = out->count;
     for (int i = 0; i < marinas::kCount; i++) {
         const marinas::Marina& l = marinas::kAll[i];
-        if (g_made[i].id) all[n++] = {l.place, 1, 0, l.at.x, l.at.y, l.at.z, l.at.x};
+        if (g_made[i].id && (group == kGarages || g_made[i].icon == sale::Icon::owned || l.place == g_sentToOwned)) all[n++] = {l.place, 1, 0, l.at.x, l.at.y, l.at.z, l.at.x};
     }
     out->first = all, out->count = n;
     return r;
@@ -95,16 +97,38 @@ template <int I> void hkAbout(Call* c) {
 constexpr Native kOurs[kAbouts] = {&hkAbout<0>, &hkAbout<1>, &hkAbout<2>, &hkAbout<3>, &hkAbout<4>};
 
 // The way from a place up to the top of the map's groups, the place itself first: the map opens the groups on it one by one.
-// Ours are in no group, so theirs is the way of one of the game's garages, with our place at its start.
+// Ours are in no group, so theirs is the way of one of the game's garages, with our place at its start: of one the player owns
+// for an owned one of ours, else of one that is for sale.
 struct Path { uint32_t room, count; uint32_t* at; };
 static_assert(sizeof(Path) == 0x10);
 bool (*o_path)(const uint32_t* place, Path* out);
+uint32_t likeOurs(bool owned) {
+    constexpr uint32_t kRoom = 64;
+    static Entry all[kRoom], mine[kRoom];
+    Entries a{}, m{};
+    uint8_t found[16] = {};
+    const auto get = [&](uint32_t group, Entries& e, Entry* to) {
+        o_entries(&e, group, found);
+        if (!e.first || e.size != sizeof(Entry) || e.count > kRoom || !rows::copy(to, e.first, e.count * sizeof(Entry))) e.count = 0;
+    };
+    get(kOwnedGarages, m, mine);
+    if (owned) return m.count ? mine[0].place : kGameGarage;
+    get(kGarages, a, all);
+    for (uint32_t i = 0; i < a.count; i++) {
+        bool his = false;
+        for (uint32_t k = 0; k < m.count; k++) his |= mine[k].place == all[i].place;
+        if (!his) return all[i].place;
+    }
+    return kGameGarage;
+}
 bool hkPath(const uint32_t* place, Path* out) {  // one caller: the native the map's script asks
     const int marina = marinas::byPlace(*place);
     if (marina < 0 || !g_made[marina].id) return o_path(place, out);
     const uint32_t ours = *place;
-    const bool r = o_path(&kGameGarage, out);
+    const uint32_t like = likeOurs(g_made[marina].icon == sale::Icon::owned);
+    const bool r = o_path(&like, out);
     if (out->count && out->at) out->at[0] = ours;
+    g_sentToOwned = out->count > 1 && out->at && out->at[1] == kOwnedGarages ? ours : 0;
     return r;
 }
 

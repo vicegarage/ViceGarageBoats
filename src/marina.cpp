@@ -249,7 +249,7 @@ void script() {
     int loads = hooks::loads(), had = -1;
     ULONGLONG look = 0;
     for (;; host::wait(0)) {
-        family::keep();
+        family::keep(), delivery::say();
         const ULONGLONG now = GetTickCount64();
         if (loads != hooks::loads()) {
             loads = hooks::loads(), had = -1, look = 0;

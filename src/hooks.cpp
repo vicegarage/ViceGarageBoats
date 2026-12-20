@@ -219,6 +219,27 @@ boats::Spot waterByPlayer(float length) {
         [](void* self, float x, float y) { return solidAt(x, y, static_cast<Around*>(self)->height); }, &around);
 }
 
+// The game's own search for a space, asked ahead: where the vehicle in use would go.
+bool roomFor(bool boat, const Now& p) {
+    const float from[4] = {p.x, p.y, p.z, 0};
+    uint32_t garage[4] = {};
+    alignas(16) uint8_t spot[0x100] = {};
+    t_boat = boat;
+    const uint32_t found = o_nearest(from, garage, spot, nullptr, 0);
+    t_boat = false;
+    return found & 0xFF;
+}
+boats::Refuse refusal(bool boat) {
+    static owned::List all;
+    const Now p = now();
+    boats::Order o;
+    o.boat = boat, o.water = !boat || waterByPlayer(16).found;
+    if (owned::read(g_base, all))
+        if (const owned::Vehicle* v = all.inUse(owned::whoOf(p.inventory))) o.inUse = true, o.boatInUse = v->boat;
+    if (o.inUse && o.boatInUse != boat) (o.boatInUse ? o.berth : o.space) = roomFor(o.boatInUse, p);
+    return boats::refuse(o);
+}
+
 // The game makes the player's things from a save here, and drops what its tables don't have. So this is where the marinas have to be in, whatever
 // else the PC is busy with.
 using Load = void* (*)(void*, void*, void*, void*);

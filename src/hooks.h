@@ -30,5 +30,7 @@ uint32_t who();  // the character played, as the game last said for any place. 0
 
 // The nearest water for a boat of that length by the player. Script threads only.
 boats::Spot waterByPlayer(float length);
+// Whether ordering a vehicle can work, and if not, why. Script threads only.
+boats::Refuse refusal(bool boat);
 
 }  // namespace hooks

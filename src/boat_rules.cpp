@@ -23,8 +23,8 @@ const Kind* byModel(uint32_t model) {
 Refuse refuse(const Order& o) {
     if (o.boat && !o.water) return Refuse::water;
     if (!o.inUse || o.boatInUse == o.boat) return Refuse::no;
-    if (o.boatInUse) return o.berths > 0 ? Refuse::no : Refuse::berth;
-    return o.spaces > 0 ? Refuse::no : Refuse::space;
+    if (o.boatInUse) return o.berth ? Refuse::no : Refuse::berth;
+    return o.space ? Refuse::no : Refuse::space;
 }
 
 Spot onWater(float x, float y, float length, At isWater, At isSolid, void* self) {

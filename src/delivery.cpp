@@ -5,7 +5,9 @@
 #include <atomic>
 #include <cstdio>
 
+#include "boat_rules.h"
 #include "game.h"
+#include "hooks.h"
 #include "host.h"
 #include "over.h"
 #include "rows.h"
@@ -29,7 +31,8 @@ bool inApp() {
     return static_cast<uint32_t>(r[0]) == kScript;
 }
 
-int g_row = -1;
+int g_row = -1, g_picked = -1;  // the row in focus, the one whose page is open
+std::atomic<boats::Refuse> g_said{boats::Refuse::no};
 bool (*o_message)(uint32_t channel, uint32_t* out);
 bool hkMessage(uint32_t channel, uint32_t* out) {
     const bool r = o_message(channel, out);
@@ -42,10 +45,28 @@ bool hkMessage(uint32_t channel, uint32_t* out) {
         for (int i = 0; i < g_count && n < 660; i++) n += snprintf(t + n, sizeof(t) - n, " %08X%s", static_cast<uint32_t>(g_asked[i].model), g_asked[i].boat ? "B" : "");
         game::logf("%s", t);
     }
+    // The player wants the vehicle of that row. When that can't be, the app hears instead that the button has the focus, so nothing is ordered or paid.
+    if (m[0] != kSelected) return r;
+    if (m[2] != kRequest) return g_picked = g_row, r;
+    if (g_picked < 0 || g_picked >= g_count) return r;
+    const boats::Refuse why = hooks::refusal(g_asked[g_picked].boat);
+    if (why == boats::Refuse::no) return r;
+    const uint32_t focus[4] = {kFocus, 0, 0, kRows};
+    if (rows::copy(out, focus, sizeof(focus))) g_said = why;
     return r;
 }
 
 }  // namespace
+
+void say() {
+    const boats::Refuse why = g_said.exchange(boats::Refuse::no);
+    if (why == boats::Refuse::no) return;
+    const char* t = why == boats::Refuse::water ? "Boats are only delivered near open water."
+                  : why == boats::Refuse::berth ? "There is no free berth for the boat you use now."
+                                                : "There is no free space for the car you use now.";
+    host::subtitle(t);
+    game::logf("the delivery app refuses: %s", t);
+}
 
 void asked(uint64_t model, bool boat) {
     const ULONGLONG now = GetTickCount64();

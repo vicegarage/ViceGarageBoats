@@ -15,7 +15,7 @@ struct Order {
     bool water = false;     // water for it near the player
     bool inUse = false;     // there is a vehicle in use, and whether that is a boat
     bool boatInUse = false;
-    int berths = 0, spaces = 0;  // free ones in the player's marinas and car garages
+    bool berth = false, space = false;  // a free one in the player's marinas, in the car garages
 };
 Refuse refuse(const Order&);
 

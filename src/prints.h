@@ -4,7 +4,7 @@
 #include "find.h"
 
 namespace where {
-enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kSetupOf, kCreate, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kPlaces };
+enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPlaces };
 constexpr find::Print kPrints[] = {
     {0x4C, 0x4C, 0xAD306D49FFB58B16ull},
     {0xF03, 0xF03, 0xD9404969FD84BE12ull},
@@ -14,8 +14,6 @@ constexpr find::Print kPrints[] = {
     {0x128, 0x2F, 0xCFCF5D26CF447619ull},
     {0x53, 0x53, 0x9ED5BDBE8C705B1Cull},
     {0x53, 0x53, 0x60DF677088CE0150ull},
-    {0x58, 0x58, 0x601358489FC56ABEull},
-    {0x7F, 0x7F, 0x57E8502F8065ABECull},
     {0x61, 0x61, 0x6ABE31E7944E81F8ull},
     {0x534, 0x534, 0x43AA3384005FA3D6ull},
     {0x447, 0x447, 0x74580FA8FCBB1FB8ull},
@@ -45,6 +43,11 @@ constexpr find::Print kPrints[] = {
     {0x86, 0x86, 0x174C21F7BE04AA4Aull},
     {0x6F, 0x6F, 0x7C2D4A8F478FEBCCull},
     {0x31, 0x31, 0x3DB6EC89E908723Dull},
+    {0x5F, 0x5F, 0xA6939B36B2AA41B9ull},
+    {0x85, 0x85, 0x046383EF713337FAull},
+    {0x70, 0x70, 0x4CE754EE116CE34Full},
+    {0x80, 0x80, 0x7CA7F9515AB7A42Aull},
+    {0x68, 0x68, 0x10D71040F6FDE17Eull},
 };
 constexpr find::From kFrom[kPlaces] = {
     {0, 0x0},  // ScriptName
@@ -55,38 +58,41 @@ constexpr find::From kFrom[kPlaces] = {
     {5, 0x0},  // Nearest
     {6, 0x0},  // IsBoat
     {7, 0x0},  // IsJetski
-    {8, 0x0},  // SetupOf
-    {9, 0x0},  // Create
-    {10, 0x0},  // WaterHeight
-    {11, 0x0},  // Enter
-    {12, 0x0},  // Leave
-    {13, 0x0},  // FindText
-    {14, 0x27},  // IconOf
-    {15, 0x0},  // PositionOf
-    {16, 0x0},  // Entries
-    {17, 0x0},  // Path
-    {18, 0x258},  // Items
-    {19, 0x1A},  // Prices
-    {18, 0x6D},  // Awards
-    {20, 0x49},  // PlaceList
-    {21, 0x598},  // Properties
-    {22, 0xD51},  // Unlocks
-    {23, 0x1C},  // Inventories
-    {24, 0x3D},  // VehicleData
-    {25, 0x77},  // ListType
-    {26, 0x0},  // LoadItems
-    {27, 0x10},  // VehicleKind
-    {28, 0x0},  // PlaceType
-    {29, 0x0},  // PlaceState
-    {30, 0x0},  // PlaceShown
-    {31, 0x0},  // PlaceSpecial
-    {32, 0x0},  // PlaceCategory
-    {33, 0x75F},  // PadMove
-    {34, 0x1D1},  // PadBack
-    {35, 0x2CC},  // Types
-    {36, 0x0},  // Ray
-    {37, 0x0},  // RaySeen
-    {38, 0x0},  // Peek
+    {8, 0x0},  // WaterHeight
+    {9, 0x0},  // Enter
+    {10, 0x0},  // Leave
+    {11, 0x0},  // FindText
+    {12, 0x27},  // IconOf
+    {13, 0x0},  // PositionOf
+    {14, 0x0},  // Entries
+    {15, 0x0},  // Path
+    {16, 0x258},  // Items
+    {17, 0x1A},  // Prices
+    {16, 0x6D},  // Awards
+    {18, 0x49},  // PlaceList
+    {19, 0x598},  // Properties
+    {20, 0xD51},  // Unlocks
+    {21, 0x1C},  // Inventories
+    {22, 0x3D},  // VehicleData
+    {23, 0x77},  // ListType
+    {24, 0x0},  // LoadItems
+    {25, 0x10},  // VehicleKind
+    {26, 0x0},  // PlaceType
+    {27, 0x0},  // PlaceState
+    {28, 0x0},  // PlaceShown
+    {29, 0x0},  // PlaceSpecial
+    {30, 0x0},  // PlaceCategory
+    {31, 0x75F},  // PadMove
+    {32, 0x1D1},  // PadBack
+    {33, 0x2CC},  // Types
+    {34, 0x0},  // Ray
+    {35, 0x0},  // RaySeen
+    {36, 0x0},  // Peek
+    {37, 0x0},  // MakeName
+    {38, 0x0},  // PlaceAt
+    {39, 0x0},  // OnGround
+    {40, 0x0},  // PutDown
+    {41, 0x0},  // Equip
 };
 constexpr int kPrintCount = sizeof(kPrints) / sizeof(kPrints[0]);
 }  // namespace where

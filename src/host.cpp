@@ -163,6 +163,15 @@ const char* hook(uint32_t rva, void* ours, void** was) {
 }
 
 bool linkable(uint32_t rva) { return slotAt(rva) != nullptr; }
+bool hookedBy(uint32_t rva, const wchar_t* mod) {
+    volatile LONG64* slot = slotAt(rva);
+    HMODULE m = nullptr;
+    wchar_t name[MAX_PATH] = L"";
+    if (!slot || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(static_cast<uintptr_t>(*slot)), &m)) return false;
+    GetModuleFileNameW(m, name, MAX_PATH);
+    const wchar_t* at = wcsrchr(name, L'\\');
+    return at && !_wcsnicmp(at + 1, mod, wcslen(mod));
+}
 
 void unlink() {
     while (g_linkCount) {

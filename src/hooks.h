@@ -7,14 +7,17 @@
 namespace hooks {
 
 // Null when all are in, otherwise why not. host::unhook takes them out.
+bool viceGarageIn();  // ViceGarage's hook is there too, the last one it takes
 bool othersIn();  // another mod has hooked where the game builds its list of properties, the last one Parq takes
 const char* guard(uint8_t* gameBase);  // makes sure of the marinas before a save is read. First of all; null when it is in
 const char* add(uint8_t* gameBase);
+const char* bring();  // a boat that is ordered comes to the water, not to the road. Null when those are in
 
 // What the hooks have to know, told by the mod's script.
 struct Now {
     uint32_t inventory = 0;  // of the character played
     float x = 0, y = 0, z = 0;
+    bool berth = false;  // a free one in the player's marinas
 };
 void tell(const Now&);
 void ownBoats(const uint64_t* models, int count);  // the models of the registered boats
@@ -30,6 +33,7 @@ uint32_t who();  // the character played, as the game last said for any place. 0
 
 // The nearest water for a boat of that length by the player. Script threads only.
 boats::Spot waterByPlayer(float length);
+bool ownBoat(uint64_t model);  // whether the player has registered one of that kind
 // Whether ordering a vehicle can work, and if not, why. Script threads only.
 boats::Refuse refusal(bool boat);
 

@@ -31,6 +31,7 @@ bool script(void (*f)());
 // Puts ours in front of the game function at rva; was gets the way to call the game's own. Null when it is in, otherwise why not.
 const char* hook(uint32_t rva, void* ours, void** was);
 // VISE lets one mod hook a function. When another has it already, ours goes in front of that one, and calling on reaches it.
+bool hookedBy(uint32_t rva, const wchar_t* mod);  // whether the hook in front is that mod's: how its file's name starts, as VISE runs a copy
 bool linkable(uint32_t rva);  // whether another mod's hook is there that ours can go in front of
 void unhook();  // all of ours, the last one first
 void unlink();  // only those in front of another mod's: VISE takes out the others itself

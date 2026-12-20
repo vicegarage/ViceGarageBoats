@@ -12,7 +12,7 @@ namespace {
 using rows::copy;
 
 constexpr uint32_t kOwners[] = {0xC0000002, 0xC0000003};            // what the two characters own
-constexpr uint32_t kSlotItem = 0x87D55CDE, kInUse = 0x9D966C16, kNoGarage = 0xD74179C5, kBank = 0x33D93B8C, kCash = 0x7C407083;
+constexpr uint32_t kSlotItem = 0x87D55CDE, kBank = 0x33D93B8C, kCash = 0x7C407083;
 
 struct Item {
     uint8_t b[0x88];

@@ -38,7 +38,12 @@ uint8_t* g_base;
 std::atomic<bool> g_stop{false}, g_ready{false}, g_off{false};
 HANDLE g_keeper;
 
-// ViceGarage 0.3 wants the game functions it changes as the game made them, and ours can go in front of its hooks: so it goes first.
+// Ours go in front of ViceGarage's hooks, so its go in first, right after the start. Not a moment later than needed: the game goes over its
+// places once, soon after it has them, and a marina that is not among them then is never asked for a free berth.
+void letViceGarageHook() {
+    if (GetFileAttributesW((settings::folder() + L"\\ViceGarage.asi").c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    while (!g_stop && !hooks::viceGarageIn() && !tables::loaded(g_base)) Sleep(5);
+}
 // Our rows follow its rows at once, table by table: the game reads the save less than half a second after it has the tables, and drops
 // every marina it does not know then, with the boats in it.
 void letViceGarageGoFirst() {
@@ -75,11 +80,16 @@ DWORD WINAPI keepRows(void* module) {
     while (!g_stop && !tables::has(g_base, kAll[0].item)) Sleep(100);
 #endif
     if (!g_stop) letParqGoFirst();
+    if (!g_stop) letViceGarageHook();
+    const char* why = nullptr;
+    if (!g_stop) {
+        tables::loaded(g_base);  // they have to know where the game is before the first hook is called
+        why = hooks::add(g_base);
+        g_off = why != nullptr;
+    }
     if (!g_stop) letViceGarageGoFirst();
     if (!g_stop) {
         tables::keep(g_base);  // before anything else
-        const char* why = hooks::add(g_base);
-        g_off = why != nullptr;
         if (why) game::logf("the marinas are off: %s", why);
         bool named = false;
         ULONGLONG waiting = GetTickCount64(), told = 0;
@@ -92,6 +102,7 @@ DWORD WINAPI keepRows(void* module) {
             if (all && !named) {  // after the rows: those are in a hurry
                 named = true;
                 if (const char* no = names::add()) game::logf("the marinas have no names: %s", no);
+                if (const char* no = hooks::bring()) game::logf("ordered boats come to the road: %s", no);
                 if (const char* no = delivery::add()) game::logf("the delivery app can't refuse a boat: %s", no);
                 if (const char* no = icons::answer()) game::logf("the app's buttons don't work for the marinas: %s", no);
                 else if (const char* not_ = icons::onMap()) game::logf("the map can't go to the marinas: %s", not_);
@@ -266,7 +277,7 @@ void script() {
         look = now + 250;
         if (playing) {
             const calls::Vec p = calls::position(ped);
-            hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z});
+            hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::freeBerths(g_base, owned) > 0});
             if (p.x != 0 || p.y != 0) at.look(p, owned);
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
@@ -283,6 +294,7 @@ void script() {
         }
         tellOwnBoats();
         fuel::look(g_base, ped, calls::position(ped));
+        if (sure) dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned);
         if (sure) dock::look(g_base, ped, calls::position(ped), owned);  // not before it is certain what the player owns
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu

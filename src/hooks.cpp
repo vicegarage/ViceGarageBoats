@@ -94,72 +94,74 @@ uint32_t hkNearest(const float* from, uint32_t* garage, void* spot, const uint32
 constexpr int kModels = 40;
 std::atomic<uint64_t> g_models[kModels];
 Native o_is[2];
+}  // namespace
+bool ownBoat(uint64_t model) {
+    bool ours = false;
+    for (const auto& m : g_models) ours |= m.load(std::memory_order_relaxed) == model;
+    return ours;
+}
+namespace {
 template <int I> void hkIs(Call* c) {
     const uint64_t model = c->argc > 0 ? c->args[0] : 0;
     o_is[I](c);
-    if (!model || !c->ret) return;
+    if (!model || !c->ret || !(c->ret[0] & 0xFF) || !ownBoat(model)) return;
     uint64_t none[1] = {};
-    const bool yes = c->ret[0] & 0xFF;
-    if (!yes && I) return;  // all of them are asked the first question
-    if (static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) != delivery::kScript) return;
-    if (!I) delivery::asked(model, yes);
-    if (!yes) return;
-    bool ours = false;
-    for (const auto& m : g_models) ours |= m.load(std::memory_order_relaxed) == model;
-    if (ours) c->ret[0] &= ~0xFFull;
+    if (static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) == delivery::kScript) c->ret[0] &= ~0xFFull;
 }
 
 // ---- bringing a boat ----
-// The game makes a "setup" from a vehicle's look and then the vehicle from that, at a place by the nearest road. For the boat that has just
-// become the one in use that place moves onto the water by the player. Boats in their berths are made the same way and stay where they are.
-Native o_setupOf, o_create;
-struct Setup { uint32_t setup, look; };
-Setup g_setups[32];  // the game's script thread only
-uint32_t g_nextSetup = 0;
-void hkSetupOf(Call* c) {
-    const uint32_t look = c->argc > 0 ? static_cast<uint32_t>(c->args[0]) : 0;
-    o_setupOf(c);
-    if (c->ret) g_setups[g_nextSetup++ % 32] = {static_cast<uint32_t>(c->ret[0]), look};
-}
-// The registered boats the game made, by their handles: those it brings and those in their berths.
+// When the game has made a registered vehicle it gives it the saved look: so the mod learns which vehicles are the player's boats. The
+// delivery app's script holds the one it brings deep below the player, looks for a place by the road, and puts it there and on the ground.
+// For a boat that is the water instead.
+Native o_equip;
 struct Made { uint64_t a, b; };
 Made g_madeBoats[64];
 uint32_t g_nextMade = 0;
-void remember(const Call* c) {
-    if (!c->ret || !c->ret[0]) return;
-    AcquireSRWLockExclusive(&g_lock);
-    g_madeBoats[g_nextMade++ % 64] = {c->ret[0], c->ret[1]};
-    ReleaseSRWLockExclusive(&g_lock);
-}
-void hkCreate(Call* c) {
-    if (c->argc < 7) return o_create(c);
-    uint32_t look = 0;
-    for (const Setup& s : g_setups)
-        if (s.setup == static_cast<uint32_t>(c->args[0])) look = s.look;
+void hkEquip(Call* c) {  // entity, look, ...
+    o_equip(c);
     static owned::List all;
+    const uint32_t look = c->argc > 2 ? static_cast<uint32_t>(c->args[2]) : 0;
     const owned::Vehicle* v = look && owned::read(g_base, all) ? all.byLook(look) : nullptr;
-    if (!v || !v->boat) return o_create(c);
-    const struct After { const Call* c; ~After() { remember(c); } } after{c};
-    if (!v->inUse()) return o_create(c);
-    float at[3], height = 0;
-    memcpy(at, &c->args[4], 8), memcpy(at + 2, &c->args[5], 4);
+    if (!v || !v->boat || isOwn(c->args[0], c->args[1])) return;
+    AcquireSRWLockExclusive(&g_lock);
+    g_madeBoats[g_nextMade++ % 64] = {c->args[0], c->args[1]};
+    ReleaseSRWLockExclusive(&g_lock);
+    game::logf("one of your boats is there (%08X)", look);
+}
+
+Native o_placeAt, o_onGround, o_putDown;
+Made g_afloat;  // the boat that was brought last. The game's script thread only, as the next one
+boats::Spot g_spot;
+bool byApp() {
+    uint64_t none[1] = {};
+    return static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) == delivery::kScript;
+}
+void hkPlaceAt(Call* c) {  // entity, x y z, heading, ...
+    if (c->argc < 5 || !isOwn(c->args[0], c->args[1]) || !byApp()) return o_placeAt(c);
+    float at[2], z, height = 0;
+    memcpy(at, &c->args[2], 8), memcpy(&z, &c->args[3], 4);
     const Now p = now();
-    if (waterAt(at[0], at[1], at[2], height) && std::fabs(at[2] - height) < 3) return o_create(c);  // afloat already
-    if (std::hypot(at[0] - p.x, at[1] - p.y) > 400) return o_create(c);                                    // not brought to the player
-    const boats::Spot s = waterByPlayer(16);
-    if (!s.found) {
-        game::logf("no water for the boat near %.0f, %.0f", p.x, p.y);
-        return o_create(c);
-    }
-    waterAt(s.x, s.y, p.z, height);
+    if (const boats::Spot s = waterByPlayer(16); s.found) g_spot = s;
+    const boats::Spot s = g_spot;
+    const bool wet = s.found && std::hypot(s.x - p.x, s.y - p.y) < 400 && waterAt(s.x, s.y, p.z, height);
+    if (z < (wet ? height : p.z) - 5) return o_placeAt(c);  // where it is held
+    if (!wet) return game::logf("no water for the boat near %.0f, %.0f: it stays where it is", p.x, p.y);
     uint64_t args[32];
     const int n = c->argc < 32 ? c->argc : 32;
     memcpy(args, c->args, n * sizeof(args[0]));
-    args[4] = two(s.x, s.y), args[5] = two(height + 0.5f, 0), args[6] = two(s.heading, 0);
+    args[2] = two(s.x, s.y), args[3] = two(height + 0.5f, 0), args[4] = two(s.heading, 0);
     Call moved{args, c->ret, n, c->retc};
-    o_create(&moved);
+    o_placeAt(&moved);
+    g_afloat = {c->args[0], c->args[1]};
     game::logf("the boat comes to %.0f, %.0f on the water instead of %.0f, %.0f", s.x, s.y, at[0], at[1]);
 }
+bool floats(Call* c) {  // the ground would be the sea's: it hears that this is done
+    if (c->argc < 2 || !g_afloat.a || c->args[0] != g_afloat.a || c->args[1] != g_afloat.b || !byApp()) return false;
+    if (c->ret) c->ret[0] = 1;
+    return true;
+}
+void hkOnGround(Call* c) { if (!floats(c)) o_onGround(c); }
+void hkPutDown(Call* c) { if (!floats(c)) o_putDown(c); }
 
 // GET_WATER_HEIGHT_NO_WAVES. Yes also for land that the sea would be under.
 bool waterAt(float x, float y, float z, float& height) {
@@ -219,15 +221,12 @@ boats::Spot waterByPlayer(float length) {
         [](void* self, float x, float y) { return solidAt(x, y, static_cast<Around*>(self)->height); }, &around);
 }
 
-// The game's own search for a space, asked ahead: where the vehicle in use would go.
-bool roomFor(bool boat, const Now& p) {
+// The game's own search for a space, asked ahead: whether the car in use would find one.
+bool roomForCar(const Now& p) {
     const float from[4] = {p.x, p.y, p.z, 0};
     uint32_t garage[4] = {};
     alignas(16) uint8_t spot[0x100] = {};
-    t_boat = boat;
-    const uint32_t found = o_nearest(from, garage, spot, nullptr, 0);
-    t_boat = false;
-    return found & 0xFF;
+    return o_nearest(from, garage, spot, nullptr, 0) & 0xFF;
 }
 boats::Refuse refusal(bool boat) {
     static owned::List all;
@@ -236,7 +235,7 @@ boats::Refuse refusal(bool boat) {
     o.boat = boat, o.water = !boat || waterByPlayer(16).found;
     if (owned::read(g_base, all))
         if (const owned::Vehicle* v = all.inUse(owned::whoOf(p.inventory))) o.inUse = true, o.boatInUse = v->boat;
-    if (o.inUse && o.boatInUse != boat) (o.boatInUse ? o.berth : o.space) = roomFor(o.boatInUse, p);
+    o.berth = p.berth, o.space = o.inUse && !o.boatInUse && boat && roomForCar(p);
     return boats::refuse(o);
 }
 
@@ -248,12 +247,18 @@ void* hkLoad(void* a, void* b, void* c, void* d) {
     tables::makeSure();
     return o_load(a, b, c, d);
 }
+bool viceGarageIn() { return host::hookedBy(where::rva(where::kBuildList), L"ViceGarage."); }
 bool othersIn() { return host::linkable(where::rva(where::kBuildList)); }
 const char* guard(uint8_t* gameBase) {
     g_base = gameBase;
     return over::hook(where::rva(where::kLoadItems), &hkLoad, &o_load);
 }
 
+const char* bring() {
+    if (const char* no = over::hook(where::rva(where::kOnGround), &hkOnGround, &o_onGround)) return no;
+    if (const char* no = over::hook(where::rva(where::kPutDown), &hkPutDown, &o_putDown)) return no;
+    return over::hook(where::rva(where::kPlaceAt), &hkPlaceAt, &o_placeAt);
+}
 const char* add(uint8_t* gameBase) {
     g_base = gameBase;
     const auto p = [](auto* f) { return reinterpret_cast<void*>(f); };
@@ -261,7 +266,7 @@ const char* add(uint8_t* gameBase) {
     const struct { uint32_t at; void* to; void* was; } all[] = {
         {where::rva(where::kFreePlaces), p(&hkFree), &o_free}, {where::rva(where::kExitPlaces), p(&hkExit), &o_exit},   {where::rva(where::kFreeSpots), p(&hkSpots), &o_spots},
         {where::rva(where::kNearest), p(&hkNearest), &o_nearest}, {where::rva(where::kIsBoat), p(&hkIs<0>), &o_is[0]},  {where::rva(where::kIsJetski), p(&hkIs<1>), &o_is[1]},
-        {where::rva(where::kSetupOf), p(&hkSetupOf), &o_setupOf}, {where::rva(where::kCreate), p(&hkCreate), &o_create}, {where::rva(where::kEnter), p(&hkEnter), &o_enter},       {where::rva(where::kBuildList), p(&hkBuild), &o_build}};
+        {where::rva(where::kEquip), p(&hkEquip), &o_equip}, {where::rva(where::kEnter), p(&hkEnter), &o_enter},       {where::rva(where::kBuildList), p(&hkBuild), &o_build}};
     for (int i = 0; i < 300; i++) {  // after a reload the older copy's hooks may still be there for a moment
         bool clean = true;
         for (const auto& h : all) clean &= over::free(h.at);

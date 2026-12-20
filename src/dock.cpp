@@ -127,6 +127,26 @@ calls::Handle g_mine;  // registered here
 
 }  // namespace
 
+// A boat that is not in use belongs in a marina. When the game finds no place for the vehicle in use it gives it the ordered one's, and that
+// can be a car's garage, or none at all. Such a boat gets a berth; while there is none it stays as it is.
+void berthLeftOver(uint8_t* base, uint32_t inventory, const bool (&owned)[kCount]) {
+    static uint32_t lo = 0, hi = 0;
+    static ULONGLONG since = 0, again = 0;
+    const ULONGLONG t = GetTickCount64();
+    if (t < again || !owned::read(base, g_all)) return;
+    const owned::Vehicle* left = nullptr;
+    for (int i = 0; i < g_all.count && !left; i++)
+        if (const owned::Vehicle& v = g_all.all[i]; v.boat && !v.inUse() && v.look && marinas::byItem(v.garage) < 0) left = &v;
+    if (!left) return void(lo = hi = 0);
+    if (left->idLo != lo || left->idHi != hi) return void((lo = left->idLo, hi = left->idHi, since = t));
+    if (t - since < 3000) return;  // the game may be in the middle of changing places
+    const bool done = putAway(base, 0, *left, inventory, owned);
+    game::logf("a boat was not in a marina: %s", done ? "it has a berth now" : "no berth is free");
+    lo = hi = 0, again = t + (done ? 0 : 60000);
+}
+
+int freeBerths(uint8_t* base, const bool (&owned)[kCount]) { return berths(base, 0, owned).free; }
+
 bool isBoat(const calls::Handle& v) { return kindOf(v) != nullptr; }
 
 void saveLoaded() { g_said = -1, g_mine = {}; }

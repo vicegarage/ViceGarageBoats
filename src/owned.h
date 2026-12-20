@@ -12,6 +12,7 @@ struct Vehicle {
     bool boat;
     bool inUse() const { return (state & 0x800) != 0; }  // the one a character drives, not stored anywhere
 };
+constexpr uint32_t kInUse = 0x9D966C16, kNoGarage = 0xD74179C5;  // what holds the vehicles in use, and those that have no garage
 constexpr int kMost = 400;
 struct List {
     int count = 0;

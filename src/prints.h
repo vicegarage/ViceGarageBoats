@@ -4,7 +4,7 @@
 #include "find.h"
 
 namespace where {
-enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPlaces };
+enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kPlaces };
 constexpr find::Print kPrints[] = {
     {0x4C, 0x4C, 0xAD306D49FFB58B16ull},
     {0xF03, 0xF03, 0xD9404969FD84BE12ull},
@@ -48,6 +48,9 @@ constexpr find::Print kPrints[] = {
     {0x70, 0x70, 0x4CE754EE116CE34Full},
     {0x80, 0x80, 0x7CA7F9515AB7A42Aull},
     {0x68, 0x68, 0x10D71040F6FDE17Eull},
+    {0x1CA, 0x1CA, 0xB357DC1CB83C60C9ull},
+    {0x247, 0x2E, 0x8E8DADAF33676664ull},
+    {0x5E, 0x5E, 0x356BB82AD96700E8ull},
 };
 constexpr find::From kFrom[kPlaces] = {
     {0, 0x0},  // ScriptName
@@ -93,6 +96,9 @@ constexpr find::From kFrom[kPlaces] = {
     {39, 0x0},  // OnGround
     {40, 0x0},  // PutDown
     {41, 0x0},  // Equip
+    {42, 0xA1},  // Pin
+    {43, 0x0},  // Unpin
+    {44, 0x4F},  // PresetBack
 };
 constexpr int kPrintCount = sizeof(kPrints) / sizeof(kPrints[0]);
 }  // namespace where

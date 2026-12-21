@@ -6,6 +6,7 @@
 #include <initializer_list>
 
 #include "dock.h"
+#include "made.h"
 #include "game.h"
 #include "gifts.h"
 #include "hooks.h"
@@ -26,6 +27,7 @@ enum class Step { none, load, boat, girl, drive, out, swim };
 Step g_step = Step::none;
 ULONGLONG g_since = 0;  // when that step began
 bool g_made = false, g_there = false;  // in this step
+bool g_byModel = false;  // the boat of this delivery is made from its model, not from its setup
 ULONGLONG g_again = 4000, g_still = 0;  // into the drive: when to tell her the way again, when the boat last moved
 Handle g_boat, g_girl;
 uint64_t g_model = 0;
@@ -40,7 +42,7 @@ boats::Point g_stood;  // where on the boat she was last seen to move, and when
 float g_height = 0;
 ULONGLONG g_moved = 0;
 
-void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = g_there = false, g_again = 4000, g_still = 0; }
+void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = g_there = g_byModel = false, g_again = 4000, g_still = 0; }
 bool yes(uint64_t r) { return r & 0xFF; }
 float heading(const Handle& h) {  // GET_ENTITY_HEADING, radians
     const uint32_t u = static_cast<uint32_t>(host::native(0x91D0AAF83DCF226Aull, {h.a, h.b}));
@@ -214,21 +216,35 @@ void frame(const Handle& ped) {
         if (t > 15000) done("the models did not load");
         return;
     case Step::boat: {
-        if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534543525631ull, {g_model, two(g_spot.x, g_spot.y), bits(.5f), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_VEHICLE
+        // Made from its saved setup, as the game's delivery makes a car; only when that cannot start, from the model and dressed (its random extras stay then).
         Handle v;
-        if (g_made) vehiclesNear(g_spot.x, g_spot.y, 6, [&](const Handle& h) {
-            if (!v && !hooks::isOwn(h.a, h.b) && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == g_model) v = h;  // GET_ENTITY_MODEL
-        });
-        if (g_made && calls::exists(v) && !hooks::isOwn(v.a, v.b) && yes(host::native(0x385DDBAAFFBA5AB1ull, {v.a, v.b, g_model}))) {
+        bool dressed = false;
+        if (!g_made && !g_byModel) {
+            const calls::Vec at{g_spot.x, g_spot.y, .5f};
+            g_made = made::start(g_look, at, g_spot.heading), g_byModel = !g_made;
+        }
+        if (g_made && !g_byModel) {
+            const int r = made::poll(v);
+            if (r < 0) g_made = false, g_byModel = true, v = {};
+            dressed = r > 0;
+        }
+        if (g_byModel) {
+            if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534543525631ull, {g_model, two(g_spot.x, g_spot.y), bits(.5f), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_VEHICLE
+            if (g_made) vehiclesNear(g_spot.x, g_spot.y, 6, [&](const Handle& h) {
+                if (!v && !hooks::isOwn(h.a, h.b) && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == g_model) v = h;  // GET_ENTITY_MODEL
+            });
+            if (v && !(calls::exists(v) && !hooks::isOwn(v.a, v.b) && yes(host::native(0x385DDBAAFFBA5AB1ull, {v.a, v.b, g_model})))) v = {};
+            if (v) dressed = yes(host::native(0x0BD67FB8D7739376ull, {v.a, v.b, g_look, 0, 3}));  // the saved look
+        }
+        if (v && calls::exists(v)) {
             g_boat = v;
             host::native(0x1BB2A2C634077DA9ull, {v.a, v.b, 0});  // SET_VEHICLE_CAN_BE_USED_BY_FLEEING_PEDS: she would drive off with it again
-            const bool dressed = yes(host::native(0x0BD67FB8D7739376ull, {v.a, v.b, g_look, 0, 3}));  // the saved look
             if (!hooks::isOwn(v.a, v.b)) hooks::own(v.a, v.b, g_look);
             dock::pulseIcon();
             game::logf("the boat is made at %.0f, %.0f, %.0f m away; its look: %s", g_spot.x, g_spot.y, std::hypot(g_spot.x - p.x, g_spot.y - p.y), dressed ? "yes" : "NO");
             return to(Step::girl);
         }
-        if (t > 8000) host::subtitle("The boat could not be delivered."), done("the boat was not made");
+        if (t > 12000 && !made::busy()) host::subtitle("The boat could not be delivered."), done("the boat was not made");
         return;
     }
     case Step::girl: {

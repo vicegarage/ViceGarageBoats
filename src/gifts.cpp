@@ -60,12 +60,24 @@ DWORD WINAPI search(void* module) {  // all of the game's memory: some 20 second
     g_searched = true;
     FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
 }
+// Each found record still holds its ids: after another save is loaded they can be elsewhere (seen 2026-12-21: every payment then failed, status 0).
+bool stillThere() {
+    for (const Type& t : g_types) {
+        uint64_t q[4];
+        if (!t.found || !rows::copy(q, reinterpret_cast<const uint8_t*>(t.found), sizeof(q)) || q[0] || q[1] != t.head || q[2] != t.id || q[3] != t.next) return false;
+    }
+    return true;
+}
 int statusOf(uint32_t inventory, uint64_t token) { return static_cast<int>(host::native(0x370F26D5ED02CF31ull, {s32(inventory), token})); }
 
 }  // namespace
 
 bool ready() {
     static bool asked = false;
+    if (g_searched && allFound() && !stillThere()) {
+        game::logf("the type records are not where they were: looking again");
+        g_searched = false, asked = false;
+    }
     if (!asked && !g_searched) {
         const ULONGLONG from = GetTickCount64();
         g_searched = searchBlock();

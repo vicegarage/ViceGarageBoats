@@ -37,8 +37,7 @@ boats::Point g_for;           // where the player was when the way was looked fo
 ULONGLONG g_told = 0;
 boats::Point g_stood;  // where on the boat she was last seen to move, and when
 float g_height = 0;
-ULONGLONG g_moved = 0, g_leapt = 0;
-float g_deck = 0;  // how high she stands on the boat when she sets off
+ULONGLONG g_moved = 0;
 
 void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = g_there = false, g_again = 4000, g_still = 0; }
 bool yes(uint64_t r) { return r & 0xFF; }
@@ -154,15 +153,14 @@ void newWay(const calls::Vec& p, const calls::Vec& b) {  // the player has walke
 // The game's own way over the side: told to get away from a place she climbs the rail, jumps, swims off and gets ashore by herself. (The orders to
 // jump or climb do nothing on a boat, and those to go somewhere need the walking map, which there is none of on water.) What she was doing is
 // ended first, and she gets the time for it: told again too soon she begins anew each time. From a place, not from the player: she would be
-// angry with them. From before the
-// bow first, so that the stern is the way out, which looks best; then from either side, and from the stern.
+// angry with them. From before the bow first, so that the stern is the way out, which looks best; then from either side, and from the stern.
 void getAway() {
     g_told = GetTickCount64();
     const calls::Vec b = calls::position(g_boat), w = calls::position(g_girl);
     const float h = heading(g_boat), sx = std::cos(h), sy = std::sin(h), away = g_length / 2 + 4;
     g_stood = {w.x - b.x, w.y - b.y}, g_height = w.z - b.z, g_moved = g_told;
     const bool right = (w.x - b.x) * sx + (w.y - b.y) * sy > 0;
-    const int k = g_tries++ % 4;
+    const int n = g_tries++, k = n < 3 ? 0 : n % 4;  // three times by the stern before anything else
     const float side = k == 1 ? (right ? -8.f : 8.f) : k == 2 ? (right ? 8.f : -8.f) : 0, ahead = k == 0 ? away : k == 3 ? -away : 0;
     host::native(0xE9500D321E10C3EDull, {g_girl.a, g_girl.b, 1, 0});  // CLEAR_PED_TASKS
     host::native(0x40B49B1BA7BD7DB7ull, {g_girl.a, g_girl.b, two(b.x + side * sx - ahead * sy, b.y + side * sy + ahead * sx), bits(b.z + 1), 0, 0});  // TASK_FLEE_COORD
@@ -293,7 +291,6 @@ void frame(const Handle& ped) {
     case Step::out:
         if (t < 1500 || (t < 5000 && talks())) return;  // she stands up, and finishes what she says
         quiet(true);
-        g_deck = w.z - b.z;
         getAway();
         return to(Step::swim);
     case Step::swim: {
@@ -303,22 +300,12 @@ void frame(const Handle& ped) {
             host::native(0x5B6F41FD2C24319Eull, {g_girl.a, g_girl.b, in.a, in.b, 4160, 0, 0, 0, 0});  // TASK_LEAVE_VEHICLE
             return;
         }
-        const float h = heading(g_boat), dx = w.x - b.x, dy = w.y - b.y, up = w.z - b.z;
+        const float h = heading(g_boat), dx = w.x - b.x, dy = w.y - b.y;
         const float right = dx * std::cos(h) + dy * std::sin(h), behind = dx * std::sin(h) - dy * std::cos(h);
         const float edge = g_width / 2 - std::fabs(right), stern = g_length / 2 - behind;  // m to the side, to the stern
         if (!g_made && (yes(host::native(0x53BB98DC221A3EDAull, {g_girl.a, g_girl.b})) || edge < -1.2f || stern < -1.2f)) {  // IS_ENTITY_IN_WATER, or on the dock
             g_made = true;
             game::logf("she is in the water after %.1f s, told %d times, %s", t / 1000.0f, g_tries, stern < edge ? "over the stern" : "over the side");
-        }
-        // Up on the seats or the rail and near the edge the game often turns her round, back into the boat: so there she gets the leap.
-        if (!g_made && up > g_deck + .55f && edge > 0 && stern > 0 && GetTickCount64() - g_leapt > 1500) {
-            const bool back = stern < 3;
-            if (back || (edge < 1.5f && std::fabs(right) > .15f)) {
-                g_leapt = GetTickCount64();
-                const float out = back ? 0 : right > 0 ? 3.2f : -3.2f, aft = back ? 2.6f + stern * .6f : 0;
-                host::native(0x91692E90E3664484ull, {g_girl.a, g_girl.b, two(out * std::cos(h) + aft * std::sin(h), out * std::sin(h) - aft * std::cos(h)), bits(3.0f)});  // SET_ENTITY_VELOCITY
-                game::logf("she leaps %s, %.1f m from it, %.1f m up", back ? "over the stern" : "over the side", back ? stern : edge, up - g_deck);
-            }
         }
         // Told again only when she stands still: some climb over seats first, and would begin anew.
         if (const boats::Point on{w.x - b.x, w.y - b.y}; std::hypot(on.x - g_stood.x, on.y - g_stood.y) > .3f || std::fabs(w.z - b.z - g_height) > .3f)

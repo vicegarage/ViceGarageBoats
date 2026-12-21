@@ -177,6 +177,14 @@ Twin withLook(uint32_t look, bool (*exists)(uint64_t a, uint64_t b)) {
         if (look && k.a && k.look == look && exists(k.a, k.b)) return {k.a, k.b};
     return {};
 }
+bool made(int i, Twin& vehicle, uint32_t& look) {
+    if (i < 0 || i >= 64) return false;
+    AcquireSRWLockShared(&g_lock);
+    const Made m = g_madeBoats[i];
+    ReleaseSRWLockShared(&g_lock);
+    vehicle = {m.a, m.b}, look = m.look;
+    return true;
+}
 bool isOwn(uint64_t a, uint64_t b) {
     AcquireSRWLockShared(&g_lock);
     bool found = false;

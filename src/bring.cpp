@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <initializer_list>
 
 #include "dock.h"
 #include "game.h"
@@ -30,7 +31,6 @@ uint64_t g_model = 0;
 uint32_t g_look = 0;
 boats::Spot g_spot;
 ULONGLONG g_told = 0;
-bool g_spoke = false;
 
 void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = false, g_again = 4000, g_still = 0; }
 bool yes(uint64_t r) { return r & 0xFF; }
@@ -62,6 +62,27 @@ bool sound(const Handle& boat) {  // GET_VEHICLE_ENGINE_HEALTH, GET_IS_BOAT_CAPS
     float engine;
     memcpy(&engine, &u, 4);
     return engine > 0 && !yes(host::native(0xEE4205B1CDCE0A87ull, {boat.a, boat.b})) && !yes(host::native(0x6CD4873A6CEDFAC5ull, {boat.a, boat.b}));
+}
+// One of the game's own spoken lines, the first of those that her voice has. The game knows them by a hash of the name without its last step.
+constexpr uint32_t line(const char* s) {
+    uint32_t h = 0;
+    for (; *s; s++) h += static_cast<uint8_t>(*s), h += h << 10, h ^= h >> 6;
+    return h;
+}
+static_assert(line("generic_greet") == 0x9C023ECA);
+void quiet(bool on) { host::native(0xAADF1C2C629B28BFull, {g_girl.a, g_girl.b, on}); }  // STOP_PED_SPEAKING
+bool talks() { return yes(host::native(0x66F840526F8D374Bull, {g_girl.a, g_girl.b})); }  // IS_AMBIENT_SPEECH_PLAYING
+void say(const Handle& to, std::initializer_list<const char*> lines) {
+    quiet(false);
+    for (const char* name : lines) {
+        alignas(16) uint8_t room[0xA0] = {};
+        uint8_t* s = room + 8;  // the game's scripts have their structures 8 past a multiple of 16
+        const auto put = [&](int field, uint32_t v) { memcpy(s + 8 + field, &v, 4); };
+        put(0x08, line(name)), put(0x10, 0xFFFFFFFF), put(0x14, 0xA7D938A5), put(0x1C, 4), put(0x20, 2), put(0x34, 2), put(0x38, 2), put(0x3C, 0x010101);
+        memcpy(s + 8 + 0x24, &to, 16);  // who it is said to
+        if (yes(host::native(0xD72BDB9D71FB0122ull, {g_girl.a, g_girl.b, reinterpret_cast<uint64_t>(s)}))) return game::logf("she says: %s", name);  // PLAY_PED_AMBIENT_SPEECH_NATIVE
+    }
+    game::logf("she has nothing to say");
 }
 void drive(const Handle& ped) {
     const calls::Vec p = calls::position(ped), b = calls::position(g_boat);
@@ -106,8 +127,8 @@ bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint
     owned::Money m;
     if (dollars && (!owned::money(base, m) || !gifts::spend(calls::inventoryOf(ped), m, dollars))) return no("You don't have the money for the delivery.");
     if (const Handle old = there(look); old) dock::takeAway(old), game::logf("the boat is fetched from where it was left");
-    girlAway();
-    g_model = model, g_look = look, g_spot = s, g_boat = {}, g_spoke = false, to(Step::load);
+    girlAway(), dock::out(look);
+    g_model = model, g_look = look, g_spot = s, g_boat = {}, to(Step::load);
     return true;
 }
 
@@ -160,6 +181,12 @@ void frame(const Handle& ped) {
         if (calls::speed(g_boat) > 1 || t < 5000) g_still = t;
         const float d = std::hypot(b.x - p.x, b.y - p.y);
         if (d > 400) return done("the player is far away");
+        const bool lucia = owned::whoOf(calls::inventoryOf(ped)) == 0xD058819F;
+        if (!g_made && d < 24) {
+            g_made = true;
+            if (lucia) say(ped, {"greet_friendly_female", "greet_response_beach", "whats_up", "generic_greet"});
+            else say(ped, {"greet_friendly_male", "greet_response_beach", "whats_up", "generic_greet"});
+        }
         if (d > kLeaveAt && t - g_still < 3000 && t < 60000) return;
         host::native(0x5B6F41FD2C24319Eull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, 4160, 0, 0, 0, 0});  // TASK_LEAVE_VEHICLE, at once
         game::logf("she stops %.0f m from the player after %llu s", d, t / 1000);
@@ -167,12 +194,18 @@ void frame(const Handle& ped) {
     }
     case Step::out:
         if (t < 1800) return;
+        if (!g_made) {
+            g_made = true;
+            if (owned::whoOf(calls::inventoryOf(ped)) == 0xD058819F) return say(ped, {"compliment_lucia", "thanks_friendly", "thanks_compliment", "agree_friendly"});
+            return say(ped, {"compliment_jason", "thanks_friendly", "thanks_compliment", "agree_friendly"});
+        }
+        if (t < 2500 || (t < 7000 && talks())) return;  // she finishes what she says
+        quiet(true);
         getAway(ped);
         return to(Step::swim);
     case Step::swim: {
         if (!g_made && yes(host::native(0x53BB98DC221A3EDAull, {g_girl.a, g_girl.b}))) g_made = true, game::logf("she is in the water after %.1f s", t / 1000.0f);  // IS_ENTITY_IN_WATER
         if (!g_made && GetTickCount64() - g_told > 6000) getAway(ped);
-        if (!g_spoke && yes(host::native(0x66F840526F8D374Bull, {g_girl.a, g_girl.b}))) g_spoke = true, game::logf("she says something after %.1f s", t / 1000.0f);  // IS_AMBIENT_SPEECH_PLAYING
         const bool seen = yes(host::native(0x272487E09EC3EA2Aull, {g_girl.a, g_girl.b}));  // IS_ENTITY_ON_SCREEN
         const float d = std::hypot(w.x - p.x, w.y - p.y);
         if ((t > 6000 && !seen) || d > 80 || t > 90000) done("she has swum away");

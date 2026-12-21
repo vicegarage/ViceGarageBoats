@@ -121,7 +121,8 @@ const boats::Kind* kindOf(const calls::Handle& v) {
 }
 bool isBoat(const calls::Handle& v) { return kindOf(v) != nullptr; }
 bool isMine(const calls::Handle& v) { return v && hooks::isOwn(v.a, v.b); }
-void saveLoaded() { g_car[0] = g_car[1] = {}; }
+static uint32_t g_out = 0;  // the look of the boat that is out
+void saveLoaded() { g_out = 0, g_car[0] = g_car[1] = {}; }
 
 // A boat is never the vehicle in use (the user's rule). The game makes a stored vehicle that is one when it is driven off its garage's ground,
 // and sends the one before it to a garage. So the boat's record goes back to a berth, and the car is in use again.
@@ -159,6 +160,35 @@ void takeAway(const calls::Handle& boat) {
     host::native(0x53E25C7ADC65CCAEull, {boat.a, boat.b, calls::two(p.x + 3000, p.y - 3000), calls::bits(-150), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET
     alignas(16) uint64_t left[2] = {boat.a, boat.b};
     host::native(0xBE729DC69D64058Bull, {reinterpret_cast<uint64_t>(left)});  // SET_VEHICLE_AS_NO_LONGER_NEEDED
+}
+
+// As with the cars of the delivery app: the boat that was ordered, registered or got into last is out, any other is back in its berth. The
+// berth is still its own, so it only has to go, and the game puts it there when the player comes to the marina.
+void out(uint32_t look) { g_out = look; }
+void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
+    const calls::Handle in = calls::vehicleOf(ped);
+    const uint32_t sitsIn = in ? hooks::lookOf(in.a, in.b) : 0;
+    static uint32_t before = 0;  // only getting in counts: another one can be ordered from the seat
+    if (sitsIn && sitsIn != before) g_out = sitsIn;
+    before = sitsIn;
+    if (!g_out) return;
+    const calls::Vec p = calls::position(ped);
+    hooks::Twin v;
+    uint32_t look = 0;
+    for (int i = 0; hooks::made(i, v, look); i++) {
+        const calls::Handle h{v.a, v.b};
+        if (!h || !look || look == g_out || h == in || !calls::exists(h)) continue;
+        const calls::Vec b = calls::position(h);
+        const float d = std::hypot(b.x - p.x, b.y - p.y);
+        if (d < 8) continue;  // the player may stand on it
+        bool atHome = false;
+        for (int g = 0; g < kCount; g++)
+            for (int k = 0; owned[g] && k < kAll[g].count; k++) atHome |= std::hypot(kAll[g].berths[k].x - b.x, kAll[g].berths[k].y - b.y) < 6;
+        if (atHome) continue;
+        if (d < 150 && (host::native(0x272487E09EC3EA2Aull, {h.a, h.b}) & 0xFF)) continue;  // IS_ENTITY_ON_SCREEN: not before the player's eyes
+        takeAway(h);
+        return game::logf("the boat that was out before goes back to its berth (%08X)", look);
+    }
 }
 
 // The boat that is out has its berth all the while, so the game puts it there once more when the player comes back: only one may be there.

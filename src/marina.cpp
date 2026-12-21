@@ -286,7 +286,7 @@ void script() {
             else showAgain = now + 30000;
         }
         countBoats();
-        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped));
+        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped)), dock::sendBack(ped, owned);
         fuel::look(g_base, ped, calls::position(ped));
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu

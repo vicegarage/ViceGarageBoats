@@ -12,6 +12,8 @@ bool enroll(uint8_t* gameBase, const calls::Handle& boat, uint32_t inventory, co
 void berthLeftOver(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
 void keepCar(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
 void oneOfEach(const calls::Handle& in);  // in: what the player sits in
+void out(uint32_t look);  // that boat is the one that is out now: ordered
+void sendBack(const calls::Handle& ped, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second: only one is out, the others go back to their berths
 void takeAway(const calls::Handle& boat);  // out of the world: DELETE_VEHICLE does nothing to those VISE has made
 int freeBerths(uint8_t* gameBase, const bool (&owned)[marinas::kCount]);
 void saveLoaded();

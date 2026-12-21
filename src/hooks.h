@@ -28,6 +28,7 @@ struct Twin { uint64_t a = 0, b = 0; };
 Twin twin(uint64_t inA, uint64_t inB, bool (*exists)(uint64_t a, uint64_t b));
 void disown(uint64_t a, uint64_t b);  // it is on its way out: no longer one of them
 Twin withLook(uint32_t look, bool (*exists)(uint64_t a, uint64_t b));  // the vehicle that is that registered boat now; a 0: none
+bool made(int i, Twin& vehicle, uint32_t& look);  // the i-th of those vehicles, for i from 0; false: no such one
 int loads();  // goes up each time the game reads its places anew or frees them: another save
 
 // Telling the game that a character came to a place or left it. Kinds: near it (the stored vehicles are put out then), on the property,

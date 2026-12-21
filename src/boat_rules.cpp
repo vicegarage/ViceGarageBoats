@@ -278,4 +278,12 @@ FlagRow flagRow(const uint8_t* rows, uint32_t room, uint32_t count, uint32_t key
     return {};
 }
 
+bool arrived(const Point& a, const Point& to, float x, float y, float speed, float length) {
+    const float dx = to.x - a.x, dy = to.y - a.y, d = std::hypot(dx, dy), off = std::hypot(to.x - x, to.y - y);
+    if (off < 2.5f) return true;
+    const float near = std::fmax(5.f, length / 3);
+    if (off > near) return false;
+    return speed < 1 || (d > 1 && ((to.x - x) * dx + (to.y - y) * dy) / d < 1);
+}
+
 }  // namespace boats

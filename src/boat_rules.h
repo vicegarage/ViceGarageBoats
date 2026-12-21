@@ -38,6 +38,9 @@ using At = bool (*)(void* self, float x, float y);
 // the search comes to, as it takes the game longer. width: the boat comes alongside, as near to the player as its outline fits, by wide bends and a straight run-in;
 // 0: only up to where it could turn round, which is asked quicker. from: the boat is there already, and only the way is asked for.
 Way wayOverWater(float x, float y, float length, At isWater, At isSolid, At seen, void* self, const Spot* from = nullptr, float width = 0);
+// On the last stretch, from a to its lying place `to`: whether the boat is there. Level with it or past it, or come to rest near it: never sent back
+// for the last metres, which a long boat can only make by going to and fro.
+bool arrived(const Point& a, const Point& to, float x, float y, float speed, float length);
 
 // The game's table of which items are unlocked: rows of 16 bytes {key, unused, where the flag is}, room a power of two, each key at its own
 // place or the next free one after it. Where the key is, or where it would go; -1 when the table is nothing like that or too full to add to.

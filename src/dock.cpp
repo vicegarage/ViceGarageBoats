@@ -148,18 +148,25 @@ void keepCar(uint8_t* base, uint32_t inventory, const bool (&owned)[kCount]) {
     game::logf("the boat has its berth again, and your car is the one in use");
 }
 
+void takeAway(const calls::Handle& boat) {
+    hooks::disown(boat.a, boat.b);
+    host::native(0xF7D1A79123E63D77ull, {boat.a, boat.b, 1, 1});  // SET_ENTITY_AS_MISSION_ENTITY: only such a one can be deleted by a script
+    alignas(16) uint64_t handle[2] = {boat.a, boat.b};
+    host::native(0x73B58F071DF56F62ull, {reinterpret_cast<uint64_t>(handle)});  // DELETE_VEHICLE
+    host::wait(0);
+    if (!calls::exists(boat)) return;
+    const calls::Vec p = calls::position(boat);  // far off and deep down, where the game clears it away by itself
+    host::native(0x53E25C7ADC65CCAEull, {boat.a, boat.b, calls::two(p.x + 3000, p.y - 3000), calls::bits(-150), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET
+    alignas(16) uint64_t left[2] = {boat.a, boat.b};
+    host::native(0xBE729DC69D64058Bull, {reinterpret_cast<uint64_t>(left)});  // SET_VEHICLE_AS_NO_LONGER_NEEDED
+}
+
 // The boat that is out has its berth all the while, so the game puts it there once more when the player comes back: only one may be there.
 void oneOfEach(const calls::Handle& in) {
     const hooks::Twin w = hooks::twin(in.a, in.b, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
     if (!w.a) return;
-    static hooks::Twin last;
-    if (last.a == w.a && last.b == w.b) return;  // it would not go
-    last = w;
-    host::native(0xF7D1A79123E63D77ull, {w.a, w.b, 1, 1});  // SET_ENTITY_AS_MISSION_ENTITY: only such a one can be deleted by a script
-    alignas(16) uint64_t handle[2] = {w.a, w.b};
-    host::native(0x73B58F071DF56F62ull, {reinterpret_cast<uint64_t>(handle)});  // DELETE_VEHICLE
-    host::wait(0);
-    game::logf("the same boat was there twice: one is taken away%s", calls::exists({w.a, w.b}) ? ", but it did NOT go" : "");
+    takeAway({w.a, w.b});
+    game::logf("the same boat was there twice: one is taken away");
 }
 
 // A boat that is not in use belongs in a marina. When the game finds no place for the vehicle in use it gives it the ordered one's, and that

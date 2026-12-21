@@ -162,6 +162,21 @@ Twin twin(uint64_t inA, uint64_t inB, bool (*exists)(uint64_t a, uint64_t b)) {
         }
     return {};
 }
+void disown(uint64_t a, uint64_t b) {
+    AcquireSRWLockExclusive(&g_lock);
+    for (Made& m : g_madeBoats)
+        if (m.a == a && m.b == b) m = {};
+    ReleaseSRWLockExclusive(&g_lock);
+}
+Twin withLook(uint32_t look, bool (*exists)(uint64_t a, uint64_t b)) {
+    Made m[64];
+    AcquireSRWLockShared(&g_lock);
+    memcpy(m, g_madeBoats, sizeof(m));
+    ReleaseSRWLockShared(&g_lock);
+    for (const Made& k : m)
+        if (look && k.a && k.look == look && exists(k.a, k.b)) return {k.a, k.b};
+    return {};
+}
 bool isOwn(uint64_t a, uint64_t b) {
     AcquireSRWLockShared(&g_lock);
     bool found = false;

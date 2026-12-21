@@ -53,7 +53,7 @@ void send(uint8_t* base, const calls::Handle& ped) {
     shop::wire::Out o{json, sizeof(json)};
     char price[16];
     snprintf(price, sizeof(price), "$%u", kFee);
-    o.raw("{\"v\":1"), o.field("price", price), o.field("why", bring::refusal(base, ped, kFee)), o.raw(",\"boats\":[");
+    o.raw("{\"v\":1"), o.field("price", price), o.raw(",\"boats\":[");
     const owned::Vehicle* list[64];
     int n = 0;
     if (owned::read(base, g_all))
@@ -68,7 +68,7 @@ void send(uint8_t* base, const calls::Handle& ped) {
         host::native(0x5649534554584C47ull, {list[i]->key, reinterpret_cast<uint64_t>(name), sizeof(name)});  // VISE::_GET_TEXT_LABEL
         name[60] = 0;
         o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(id), o.field("name", name[0] ? name : "Boat"), o.field("place", g >= 0 ? marinas::kAll[g].name : "Not in a marina");
-        o.flag("marina", g >= 0), o.raw("}");
+        o.field("why", bring::refusal(base, ped, list[i]->look, kFee)), o.flag("marina", g >= 0), o.raw("}");
     }
     o.raw("]}");
     if (o.ok) emit(kState, json);

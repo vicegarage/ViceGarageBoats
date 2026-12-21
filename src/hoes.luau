@@ -145,7 +145,7 @@ local function boatPage()
     Draw.rect(0, 0, 618, 118, CARD)
     words("<", LEFT, 58, 20, "plain", WHITE)
     words(tostring(b.name), 309, 58, 20, "bold", WHITE, "center", 420)
-    local why = tostring(state.why or "")
+    local why = tostring(b.why or "")
     box(LEFT, 146, WIDE, 176, row == 1)
     words("Request", LEFT + 24, 180, 20, "bold", if why == "" then WHITE else GREY)
     Draw.round_rect(LEFT + WIDE - 150, 164, 128, 52, 26, BLACK)
@@ -192,7 +192,7 @@ local function buttons()
         if Input.pressed("back") then page = false
         elseif Input.pressed("accept") and state.boats[at] then
             local b = state.boats[at]
-            if row == 1 and tostring(state.why or "") == "" then
+            if row == 1 and tostring(b.why or "") == "" then
                 send("order", tostring(b.id))
                 page = false
             elseif row == 2 and b.marina then

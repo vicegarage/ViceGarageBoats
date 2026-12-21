@@ -1,49 +1,215 @@
--- The Boat Hoes tile on the game's phone (hoes.h). It opens the page of the game's own delivery app; the plugin sees to it that the page
--- lists the player's boats then, and brings the one that is ordered. ViceGarageBoats writes this file into VISE's scripts folder and takes
--- it away again.
+-- Boat Hoes, the phone's app for the player's boats (hoes.h): a tile, and an app drawn onto the display of the phone in the hand, laid out
+-- as the game's own delivery app. The plugin knows the boats and brings the one that is ordered; this script draws and sends what was
+-- chosen. ViceGarageBoats writes this file into VISE's scripts folder and takes it away again.
 local V = 1
 local ev = vise.events
-local DELIVERY = "ScooterBros"  -- the game's own app, as VISE names it
+
+local function say(s: string) vise.log("Boat Hoes: " .. s) end
+
+local hasKit, UI = pcall(require, "ui_kit")
+if not hasKit then
+    say("VISE's UI kit (scripts\\lib) is missing: " .. tostring(UI))
+    return
+end
+local Draw, Input = UI.draw, UI.input
+Input.bind("accept", { "SHIFT", "RETURN" }, nil, "Shift")
+Input.bind("back", { "R", "BACK" }, nil, "R")
 
 local app: number? = nil
 local picture: string? = nil
 local wait = 0.0
-local waiting = false  -- for the plugin's word that the list is the boats'
-local seen, quiet = false, 0.0  -- the page has been there; seconds without it
-local open = false
+local state: any = nil       -- what the plugin sent: the boats, the price
+local open, asked = false, 0.0
+local at, first = 1, 1       -- the boat chosen in the list, the first one shown
+local page, row = false, 1   -- a boat's own page, and the row chosen on it
+local since = 0.0            -- seconds since the app was opened
+local hold = 0.0             -- the phone gets its buttons back this long after we close, so our Back does not close the phone too
 
-local function say(s: string) vise.log("Boat Hoes: " .. s) end
-local function send(what: string) ev.emit("vicegarage.boathoes.do", { v = V, what = what }) end
+local function send(what: string, id: string?) ev.emit("vicegarage.boathoes.do", { v = V, what = what, id = id or "" }) end
 
-local function target(phone: any): any
-    for _, list in ipairs({ "home_apps", "unlocked_apps" }) do
-        local ok, all = pcall(phone[list])
-        if ok and type(all) == "table" then
-            for _, a in ipairs(all) do
-                say(string.format("%s: %s tile %s label %s slot %s custom %s", list, tostring(a.id), tostring(a.tile_id), tostring(a.label_hash), tostring(a.slot), tostring(a.display_name)))
-            end
-            for _, a in ipairs(all) do
-                if not a.custom and type(a.display_name) == "string" and string.find(string.lower(a.display_name), "scooter", 1, true) then return a.id end
+-- ---- the display of the phone in the hand ----
+-- The phone shows a picture the game draws into. While the app is open it shows one of ours instead, and we draw into that.
+local W, H = 690, 1206
+local NATIVE = {
+    model = "0xC9C4698B309482AE", right = "0x562E4C2A72A20A2F", left = "0xECDA45FE2912BC38", make = "0x1C97BB4B57671734", drop = "0xB349B42239365CDF",
+    put = "0x8322B5196D98C143", shown = "0x05DB53CE80F94EE6", into = "0xD72A98A81AAF321E", screen = "0x92C93F43E72CA7D7", modelOf = "0x6DEF2C9A2589560C",
+    ped = "0x6471F11FF69D8A77", off = "0xF863094301664992",
+} -- vise-validate: ignore
+local function call(name: string, sig: string, ...: any): any
+    local ok, r = pcall(vise.native.call, NATIVE[name], sig, ...)
+    return if ok then r else nil
+end
+local function alive(h: any): boolean return h ~= nil and vise.native.handle_valid(h) == true end
+
+local surface, phone, before, drawn = -1, nil :: any, -1, 0
+local told = false
+
+local function phoneInHand(): any
+    local me = call("ped", "->h")
+    if not alive(me) then return nil end
+    local model = call("model", "h->u32", me)
+    for _, hand in ipairs({ "right", "left" }) do
+        local e = call(hand, "h->h", me)
+        if alive(e) and type(model) == "number" and model ~= 0 and call("modelOf", "h->u32", e) == model then return e end
+    end
+    return nil
+end
+local function giveBack()
+    if alive(phone) and before >= 0 then call("put", "h,i32,i32->i32", phone, 0, before) end
+    if surface >= 0 then call("drop", "i32->", surface) end
+    surface, phone, before, drawn = -1, nil, -1, 0
+end
+-- Draws a frame of the app. False when there is no phone to draw on.
+local function show(paint: () -> ()): boolean
+    local e = phoneInHand()
+    if e == nil then return false end
+    if phone ~= nil and phone ~= e then giveBack() end
+    if surface < 0 then
+        local id = call("make", "i32,i32,i32,b->i32", W, H, 28, false)
+        if type(id) ~= "number" or id < 0 then return false end
+        surface, drawn = id, 0
+    end
+    call("into", "i32->", surface)
+    local ok, why = pcall(paint)
+    call("into", "i32->", call("screen", "->i32") or 0)
+    if not ok then
+        if not told then told = true say("drawing failed: " .. tostring(why)) end
+        return false
+    end
+    drawn += 1
+    if phone == nil and drawn >= 3 then  -- an empty picture would flash
+        local was = call("shown", "h,i32->i32", e, 0)
+        before = if type(was) == "number" and was ~= surface then was else -1
+        call("put", "h,i32,i32->i32", e, 0, surface)
+        phone = e
+        say("on the phone's display")
+    end
+    return true
+end
+
+-- ---- the look: measured on the game's own delivery app, in the kit's units (the display is 1080 high and 618 wide) ----
+-- The display shows colours much brighter than the screen does: these are linear light.
+local BLACK, CARD, EDGE, WHITE, GREY = { 1, 1, 1 }, { 4, 4, 7 }, { 215, 215, 220 }, { 215, 215, 218 }, { 105, 105, 112 }
+local PINK, INK = { 235, 22, 98 }, { 3, 1, 3 }
+local LEFT, WIDE = 27, 564
+local TALL, STEP, SHOWN = 129, 154, 5
+
+local function words(t: string, x: number, y: number, cap: number, face: string, c: any, align: string?, room: number?)
+    local size = Draw.cap_size(cap, face)
+    if room then
+        local w = Draw.measure(t, size, face)
+        if w > room then size *= room / w end
+    end
+    Draw.text(t, x, y, { size = size, face = face, color = c, align = align, capline = true })
+end
+local function box(x: number, y: number, w: number, h: number, on: boolean)
+    if on then
+        Draw.round_rect(x - 6, y - 6, w + 12, h + 12, 17, EDGE)
+        Draw.round_rect(x - 3, y - 3, w + 6, h + 6, 14, BLACK)
+    end
+    Draw.round_rect(x, y, w, h, 11, CARD)
+end
+
+local BLIPS, SPEEDBOAT, PIN = "0x6D1CC0F2D54799BB", "blip_boat_hire", "blip_ambient_dock" -- vise-validate: ignore; the game's own map icons
+local function sign(name: string, x: number, y: number, side: number, c: any)
+    local ok, there = pcall((vise :: any).gameui.texture_set, BLIPS)
+    if ok and there == true then Draw.image({ key = BLIPS, name = name }, x - side / 2, y - side / 2, side, side, c) end
+end
+
+local function listPage()
+    words("My Boats", LEFT - 2, 64, 21, "bold", WHITE)
+    local boats = state.boats
+    if #boats == 0 then
+        words("You have no registered boats.", LEFT, 160, 17, "plain", GREY)
+        return
+    end
+    if at < first then first = at elseif at > first + SHOWN - 1 then first = at - SHOWN + 1 end
+    local y, place = 142, nil
+    for i = first, math.min(#boats, first + SHOWN) do
+        local b = boats[i]
+        if b.place ~= place then
+            words(tostring(b.place), LEFT - 2, y + 10, 21, "bold", WHITE, nil, WIDE)
+            place = b.place
+            y += 66
+        end
+        if y > 1080 then break end
+        box(LEFT, y, WIDE, TALL, i == at)
+        sign(SPEEDBOAT, LEFT + 62, y + TALL / 2, 84, PINK)
+        words(tostring(b.name), LEFT + 122, y + TALL / 2 - 10, 20, "bold", WHITE, nil, WIDE - 150)
+        y += STEP
+    end
+end
+
+local function boatPage()
+    local b = state.boats[at]
+    Draw.rect(0, 0, 618, 118, CARD)
+    words("<", LEFT, 58, 20, "plain", WHITE)
+    words(tostring(b.name), 309, 58, 20, "bold", WHITE, "center", 420)
+    local why = tostring(state.why or "")
+    box(LEFT, 146, WIDE, 176, row == 1)
+    words("Request", LEFT + 24, 180, 20, "bold", if why == "" then WHITE else GREY)
+    Draw.round_rect(LEFT + WIDE - 150, 164, 128, 52, 26, BLACK)
+    words(tostring(state.price), LEFT + WIDE - 86, 181, 18, "bold", PINK, "center")
+    words(if why == "" then "Delivered to the water near you." else why, LEFT + 24, 264, 17, "plain", if why == "" then WHITE else GREY, nil, WIDE - 48)
+    box(LEFT, 346, WIDE, 86, row == 2)
+    words("Set Destination", LEFT + 24, 379, 20, "bold", if b.marina then WHITE else GREY)
+    Draw.shape("circle", LEFT + WIDE - 70, 366, 46, 46, PINK)
+    sign(PIN, LEFT + WIDE - 47, 389, 34, INK)
+end
+
+local function splash()
+    Draw.shape("circle", 189, 380, 240, 240, PINK)
+    if picture then Draw.image({ key = picture, name = PICTURE }, 189, 380, 240, 240, { 255, 255, 255 }) end
+    words("Boat Hoes", 309, 670, 34, "bold", WHITE, "center")
+end
+
+local function paint()
+    Draw.rect(0, 0, 618, 1080, BLACK)
+    if since < 0.9 or not state then splash() elseif page and state.boats[at] then boatPage() else listPage() end
+end
+
+-- ---- the buttons ----
+-- The phone's home screen is still there underneath and hears the game's menu controls: they are off while the app is open.
+local PHONE_KEYS = {
+    0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05CA7C52, 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4, 0x65F9EC5B, 0x82A9B758, 0xDEB34313,
+    0x37933367, 0xC7B5340A, 0x22A3B800, 0x156F7119, 0x43DBF61F, 0x308588E6, 0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0, 0x771D6E13, 0x7C0162C0,
+}
+local function close()
+    if not open then return end
+    open, page, hold = false, false, 0.35
+    giveBack()
+    send("gone")
+end
+local function buttons()
+    if since < 0.9 or not state then
+        if Input.pressed("back") then close() end
+        return
+    end
+    local n = #state.boats
+    at = math.clamp(at, 1, math.max(1, n))
+    if page then
+        if Input.pressed("up") then row = 1 elseif Input.pressed("down") then row = 2 end
+        if Input.pressed("back") then page = false
+        elseif Input.pressed("accept") and state.boats[at] then
+            local b = state.boats[at]
+            if row == 1 and tostring(state.why or "") == "" then
+                send("order", tostring(b.id))
+                page = false
+            elseif row == 2 and b.marina then
+                send("route", tostring(b.id))
             end
         end
+        return
     end
-    return DELIVERY
+    if Input.pressed("up") then at = math.max(1, at - 1) elseif Input.pressed("down") then at = math.min(math.max(1, n), at + 1) end
+    if Input.pressed("back") then close()
+    elseif Input.pressed("accept") and n > 0 then page, row = true, 1 end
 end
 
 ev.on("vicegarage.boathoes.state", function(p: any)
-    if type(p) ~= "table" or (tonumber(p.v) or 0) ~= V or p.boats ~= true or not waiting then return end
-    waiting = false
-    local phone = (vise :: any).gameui.phone
-    local ok, why = phone.open_app(target(phone))
-    if ok == true then
-        open, seen, quiet = true, false, 0.0
-    else
-        say("the page did not open: " .. tostring(why))
-        send("gone")
-    end
+    if type(p) == "table" and (tonumber(p.v) or 0) == V and type(p.boats) == "table" then state = p end
 end)
 
-local last = ""
 vise.on_tick(function(dt: number)
     local g = (vise :: any).gameui
     if type(g) ~= "table" or not g.available() then return end
@@ -60,22 +226,39 @@ vise.on_tick(function(dt: number)
         if type(id) == "number" then app = id say("on the phone") end
         return
     end
-    if g.phone.app_poll(app) == app and not waiting then
-        waiting = true
-        send("open")
+    local pressed = g.phone.app_poll(app) == app
+    if pressed and not open and hold <= 0 then
+        open, page, at, first, since, state, asked = true, false, 1, 1, 0.0, nil, 0.0
+        Input.poll(dt)
+        Input.settle()
+        say("opened")
     end
-    local s = g.phone.screen_state()
-    if type(s) == "table" then
-        local now = string.format("open %s home %s fill %s busy %s focus %s %s", tostring(g.phone.is_open()), tostring(s.home_active), tostring(s.home_fill_active), tostring(s.native_overlay_busy), tostring(s.focused_app_id), tostring(s.focused_app_kind))
-        if now ~= last then last = now say(now) end
-        if open then
-            if not s.home_active then seen = true end
-            if s.home_active and seen or not g.phone.is_open() then quiet += dt else quiet = 0 end
-            if quiet > 0.5 then open = false send("gone") end
+    if open or hold > 0 then
+        for _, h in ipairs(PHONE_KEYS) do call("off", "i32,u32,b->", 0, h, false) end
+    end
+    if not open then
+        if hold > 0 then
+            Input.poll(dt)
+            if not Input.held("back") and not Input.held("accept") then hold -= dt end
         end
+        return
     end
+    since += dt
+    asked -= dt
+    if asked <= 0 then asked = 0.5 send("open") end  -- the price and the refusal follow what happens around the player
+    Input.poll(dt)
+    buttons()
+    if not open then return end
+    if not g.phone.is_open() then return close() end
+    Draw.begin_frame(dt)
+    Draw.set_screen(W, H)
+    if not show(paint) and since > 3 then
+        say("no phone to draw on")
+        close()
+    end
+    Draw.end_frame()
 end)
 vise.on_unload(function(_why: string)
+    close()
     if app then (vise :: any).gameui.phone.app_remove(app) end
-    if open or waiting then send("gone") end
 end)

@@ -1,4 +1,3 @@
-#include "hoes.h"
 #include "hooks.h"
 
 #include <windows.h>
@@ -90,29 +89,6 @@ uint32_t hkNearest(const float* from, uint32_t* garage, void* spot, const uint32
     return found;
 }
 
-// ---- the delivery app's list ----
-// Its script asks of every registered vehicle whether it is a boat, a jet ski, a plane or a helicopter, and leaves those out. For the
-// player's own boats it hears no while the page is Boat Hoes' (hoes.h), and for all else that it is a boat. No other script does.
-constexpr int kModels = 40;
-std::atomic<uint64_t> g_models[kModels];
-Native o_is[2];
-}  // namespace
-bool ownBoat(uint64_t model) {
-    bool ours = false;
-    for (const auto& m : g_models) ours |= m.load(std::memory_order_relaxed) == model;
-    return ours;
-}
-namespace {
-template <int I> void hkIs(Call* c) {
-    const uint64_t model = c->argc > 0 ? c->args[0] : 0;
-    o_is[I](c);
-    if (!model || !c->ret || !hoes::on()) return;
-    uint64_t none[1] = {};
-    if (static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) != delivery::kScript) return;
-    if (ownBoat(model)) c->ret[0] &= ~0xFFull;
-    else if (I == 0) c->ret[0] = (c->ret[0] & ~0xFFull) | 1;
-}
-
 // ---- the player's boats ----
 // When the game has made a registered vehicle it gives it the saved look: so the mod learns which vehicles are the player's boats.
 Native o_equip;
@@ -163,9 +139,6 @@ void eye(const boats::Eye& e) {
     AcquireSRWLockExclusive(&g_lock);
     g_eye = e;
     ReleaseSRWLockExclusive(&g_lock);
-}
-void ownBoats(const uint64_t* models, int count) {
-    for (int i = 0; i < kModels; i++) g_models[i] = i < count ? models[i] : 0;
 }
 void own(uint64_t a, uint64_t b, uint32_t look) {
     AcquireSRWLockExclusive(&g_lock);
@@ -263,7 +236,7 @@ const char* add(uint8_t* gameBase) {
     // The one that puts the marinas in comes last: never without the others.
     const struct { uint32_t at; void* to; void* was; } all[] = {
         {where::rva(where::kFreePlaces), p(&hkFree), &o_free}, {where::rva(where::kExitPlaces), p(&hkExit), &o_exit},   {where::rva(where::kFreeSpots), p(&hkSpots), &o_spots},
-        {where::rva(where::kNearest), p(&hkNearest), &o_nearest}, {where::rva(where::kIsBoat), p(&hkIs<0>), &o_is[0]},  {where::rva(where::kIsJetski), p(&hkIs<1>), &o_is[1]},
+        {where::rva(where::kNearest), p(&hkNearest), &o_nearest},
         {where::rva(where::kEquip), p(&hkEquip), &o_equip},       {where::rva(where::kBuildList), p(&hkBuild), &o_build}};
     for (int i = 0; i < 300; i++) {  // after a reload the older copy's hooks may still be there for a moment
         bool clean = true;

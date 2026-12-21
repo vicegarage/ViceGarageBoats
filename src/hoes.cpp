@@ -2,11 +2,12 @@
 
 #include <windows.h>
 
-#include <atomic>
+#include <algorithm>
 
 #include "boats.h"
 #include "bring.h"
 #include "game.h"
+#include "marinas.h"
 #include "owned.h"
 #include "script_file.h"
 #include "shop_wire.h"
@@ -15,21 +16,63 @@ namespace hoes {
 namespace {
 
 constexpr char kState[] = "vicegarage.boathoes.state", kDo[] = "vicegarage.boathoes.do";
+constexpr uint32_t kFee = 100;  // what the game's own delivery takes
+enum class What { none, show, order, route };
+struct Do { What what = What::none; uint32_t look = 0; };
 vise_handle_t g_sub{};
 ScriptFile g_file;
-std::atomic<int> g_asked{-1};  // 1: the tile was pressed, 0: the page is gone
-std::atomic<bool> g_on{false};
-std::atomic<uint64_t> g_order{0};
-std::atomic<bool> g_credit{false};
-constexpr uint32_t kFee = 100;  // what the game's own delivery takes
+SRWLOCK g_lock = SRWLOCK_INIT;
+Do g_todo;
+owned::List g_all;
 
 void VISE_CALL heard(void*, vise_str_view_t, vise_str_view_t payload) {
-    char in[128], v[8], what[16];
+    char in[160], v[8], what[16], id[16] = "";
     if (payload.len >= sizeof(in)) return;
     memcpy(in, payload.data, payload.len), in[payload.len] = 0;
     if (!shop::wire::value(in, "v", v, sizeof(v)) || atoi(v) != 1 || !shop::wire::value(in, "what", what, sizeof(what))) return;
-    if (!strcmp(what, "open")) g_asked = 1;
-    else if (!strcmp(what, "gone")) g_asked = 0;
+    shop::wire::value(in, "id", id, sizeof(id));
+    const Do d{!strcmp(what, "open") ? What::show : !strcmp(what, "order") ? What::order : !strcmp(what, "route") ? What::route : What::none, strtoul(id, nullptr, 16)};
+    AcquireSRWLockExclusive(&g_lock);
+    if (d.what != What::none && (d.what != What::show || g_todo.what == What::none)) g_todo = d;  // an order is never lost to a question
+    ReleaseSRWLockExclusive(&g_lock);
+}
+Do next() {
+    AcquireSRWLockExclusive(&g_lock);
+    const Do d = g_todo;
+    g_todo = {};
+    ReleaseSRWLockExclusive(&g_lock);
+    return d;
+}
+uint64_t modelOf(const owned::Vehicle& v) {
+    const boats::Kind* k = boats::byItem(v.key);
+    return k ? host::native(0x745232A5EAF4CDBFull, {k->model}) : 0;
+}
+
+void send(uint8_t* base, const calls::Handle& ped) {
+    static char json[12000];
+    shop::wire::Out o{json, sizeof(json)};
+    char price[16];
+    snprintf(price, sizeof(price), "$%u", kFee);
+    o.raw("{\"v\":1"), o.field("price", price), o.field("why", bring::refusal(base, ped, kFee)), o.raw(",\"boats\":[");
+    const owned::Vehicle* list[64];
+    int n = 0;
+    if (owned::read(base, g_all))
+        for (int i = 0; i < g_all.count && n < 64; i++)
+            if (const owned::Vehicle& v = g_all.all[i]; v.boat && !v.empty() && v.look) list[n++] = &v;
+    std::stable_sort(list, list + n, [](const owned::Vehicle* a, const owned::Vehicle* b) { return marinas::byItem(a->garage) < marinas::byItem(b->garage); });
+    for (int i = 0; i < n; i++) {
+        const int g = marinas::byItem(list[i]->garage);
+        char id[12];
+        alignas(16) char name[256] = {};
+        snprintf(id, sizeof(id), "%08X", list[i]->look);
+        host::native(0x5649534554584C47ull, {list[i]->key, reinterpret_cast<uint64_t>(name), sizeof(name)});  // VISE::_GET_TEXT_LABEL
+        name[60] = 0;
+        o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(id), o.field("name", name[0] ? name : "Boat"), o.field("place", g >= 0 ? marinas::kAll[g].name : "Not in a marina");
+        o.flag("marina", g >= 0), o.raw("}");
+    }
+    o.raw("]}");
+    if (o.ok) emit(kState, json);
+    else game::logf("Boat Hoes: the list is too big to send");
 }
 
 }  // namespace
@@ -41,30 +84,22 @@ void start() {
     if (const vise_status_t s = a->subscribe_event(a->ctx, view(kDo), heard, nullptr, &g_sub); s != VISE_OK) game::logf("Boat Hoes: no events: %s", vise_status_name(s));
 }
 void stop() {
-    g_on = false, bring::stop();
+    bring::stop();
     const vise_host_api_v1* a = host::api();
     if (a && a->unsubscribe_event && (g_sub.id || g_sub.generation)) a->unsubscribe_event(a->ctx, g_sub), g_sub = {};
     g_file.remove();
 }
-void saveLoaded() { g_asked = -1, g_on = false, g_order = 0, bring::forget(); }
-bool on() { return g_on; }
-void ordered(uint64_t model, bool credit) { g_credit = credit, g_order = model; }
+void saveLoaded() { next(), bring::forget(); }
 
 void frame(uint8_t* base, const calls::Handle& ped) {
-    if (const int a = g_asked.exchange(-1); a >= 0) {
-        g_on = a == 1;
-        game::logf(a ? "Boat Hoes opens" : "Boat Hoes is closed");
-        emit(kState, a ? "{\"v\":1,\"boats\":true}" : "{\"v\":1,\"boats\":false}");  // the script opens the page only now, so its list is right
-    }
-    if (const uint64_t model = g_order.exchange(0)) {
-        static owned::List all;
-        const owned::Vehicle* boat = nullptr;
-        if (owned::read(base, all))
-            for (int i = 0; i < all.count && !boat; i++)
-                if (const owned::Vehicle& v = all.all[i]; v.boat && v.look && !v.empty())
-                    if (const boats::Kind* k = boats::byItem(v.key); k && host::native(0x745232A5EAF4CDBFull, {k->model}) == model) boat = &v;
-        game::logf("Boat Hoes: %016llX is ordered%s", model, boat ? "" : ", but no such boat was found");
-        if (boat) bring::order(base, ped, model, boat->look, g_credit ? 0 : kFee);
+    if (const Do d = next(); d.what == What::show) send(base, ped);
+    else if (d.what != What::none && owned::read(base, g_all)) {
+        const owned::Vehicle* v = d.look ? g_all.byLook(d.look) : nullptr;
+        const int g = v ? marinas::byItem(v->garage) : -1;
+        const uint64_t model = v && v->boat ? modelOf(*v) : 0;
+        game::logf("Boat Hoes: %s of %08X%s", d.what == What::order ? "order" : "route", d.look, model ? "" : ": no such boat");
+        if (model && d.what == What::order) bring::order(base, ped, model, d.look, kFee);
+        else if (model && g >= 0) host::native(0x43D5F41AED047FF0ull, {calls::bits(marinas::kAll[g].at.x), calls::bits(marinas::kAll[g].at.y), calls::bits(marinas::kAll[g].at.z), 0});  // _SET_NEW_WAYPOINT_AT_COORD
     }
     bring::frame(ped);
 }

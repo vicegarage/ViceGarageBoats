@@ -64,12 +64,19 @@ bool busy() { return g_step != Step::none; }
 void forget() { g_boat = g_girl = {}, g_step = Step::none; }
 void stop() { girlAway(), forget(); }
 
+const char* refusal(uint8_t* base, const Handle&, uint32_t dollars) {
+    if (g_step != Step::none && g_step != Step::swim) return "A boat is already on its way.";
+    owned::Money m;
+    if (dollars && (!owned::money(base, m) || m.dollars < dollars)) return "You can't afford the delivery.";
+    const boats::Spot s = hooks::waterByPlayer(16);
+    return s.found ? "" : s.inSight ? "Look away from the water first." : "Boats only come near open water.";
+}
 bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint32_t dollars) {
     const auto no = [](const char* t) { return host::subtitle(t), game::logf("Boat Hoes refuses: %s", t), false; };
-    if (g_step != Step::none && g_step != Step::swim) return no("A boat is already on its way.");
+    if (const char* why = refusal(base, ped, dollars); *why) return no(why);
     if (const Handle v = calls::vehicleOf(ped); v && hooks::lookOf(v.a, v.b) == look) return no("You are in that boat already.");
     const boats::Spot s = hooks::waterByPlayer(16);
-    if (!s.found) return no(s.inSight ? "You can see all the water nearby. Look the other way, then order the boat." : "Boats are only delivered near open water.");
+    if (!s.found) return no("Boats only come near open water.");
     owned::Money m;
     if (dollars && (!owned::money(base, m) || !gifts::spend(calls::inventoryOf(ped), m, dollars))) return no("You don't have the money for the delivery.");
     girlAway();

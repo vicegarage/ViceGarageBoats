@@ -207,18 +207,8 @@ void countBoats() {
     static owned::List all;
     static int had = -1;
     if (!owned::read(g_base, all)) return;
-    int boats = 0, n = 0;
-    uint64_t models[40];
-    for (int i = 0; i < all.count; i++) {
-        if (!all.all[i].boat || all.all[i].empty()) continue;
-        boats++;
-        const boats::Kind* k = boats::byItem(all.all[i].key);
-        const uint64_t model = k ? host::native(0x745232A5EAF4CDBFull, {k->model}) : 0;
-        bool known = !model;
-        for (int j = 0; j < n; j++) known |= models[j] == model;
-        if (!known && n < 40) models[n++] = model;
-    }
-    hooks::ownBoats(models, n);  // Boat Hoes lists these
+    int boats = 0;
+    for (int i = 0; i < all.count; i++) boats += all.all[i].boat && !all.all[i].empty();
     if (boats != had) had = boats, game::logf("%d boats registered, of %d vehicles", boats, all.count);
 }
 

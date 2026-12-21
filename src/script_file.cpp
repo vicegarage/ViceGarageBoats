@@ -47,7 +47,7 @@ bool ScriptFile::write(int scriptId, int artId, const wchar_t* name) {
         uint32_t sum = 2166136261u;
         for (DWORD i = 0; i < artSize; i++) sum = (sum ^ static_cast<uint8_t>(art[i])) * 16777619u;
         swprintf_s(art_, L"%s\\art_%08x.png", dir_, sum);
-        snprintf(head, sizeof(head), "local ART = \"%ls/art_%08x.png\"\n", name, sum);
+        snprintf(head, sizeof(head), "local ART, PICTURE = \"%ls/art_%08x.png\", \"art_%08x\"\n", name, sum, sum);
     }
     if (found && put(art_, "", art, artSize) && put(script_, head, script, scriptSize)) return true;
     game::logf("%ls could not be written to VISE's scripts folder", name);

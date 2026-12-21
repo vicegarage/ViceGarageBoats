@@ -8,6 +8,7 @@
 namespace bring {
 // dollars: what it costs. False, and the player is told why, when it can't come.
 bool order(uint8_t* gameBase, const calls::Handle& ped, uint64_t model, uint32_t look, uint32_t dollars);
+const char* refusal(uint8_t* gameBase, const calls::Handle& ped, uint32_t dollars);  // why no boat can come now; empty when one can
 bool busy();
 void frame(const calls::Handle& ped);  // every frame from the script
 void forget();  // another save: what was there is gone

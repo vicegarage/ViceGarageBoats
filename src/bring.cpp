@@ -146,7 +146,9 @@ void frame(const Handle& ped) {
     case Step::boat: {
         if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534543525631ull, {g_model, two(g_spot.x, g_spot.y), bits(.5f), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_VEHICLE
         Handle v;
-        v.a = host::native(0xC9BAE7E4AD0BA2FCull, {two(g_spot.x, g_spot.y), bits(0), bits(15.0f), 0, 0x3006}, &v.b);  // GET_CLOSEST_VEHICLE, boats too
+        // GET_CLOSEST_VEHICLE, boats too. Always with the model: without one it looks into every vehicle there, and one with somebody in it whose data
+        // are not loaded makes it fail with the game's lock in its hand: the game stands still for good.
+        if (g_made) v.a = host::native(0xC9BAE7E4AD0BA2FCull, {two(g_spot.x, g_spot.y), bits(0), bits(6.0f), g_model, 0x3006}, &v.b);
         if (g_made && calls::exists(v) && !hooks::isOwn(v.a, v.b) && yes(host::native(0x385DDBAAFFBA5AB1ull, {v.a, v.b, g_model}))) {
             g_boat = v;
             const bool dressed = yes(host::native(0x0BD67FB8D7739376ull, {v.a, v.b, g_look, 0, 3}));  // the saved look

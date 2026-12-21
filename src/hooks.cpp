@@ -1,3 +1,4 @@
+#include "hoes.h"
 #include "hooks.h"
 
 #include <windows.h>
@@ -91,7 +92,7 @@ uint32_t hkNearest(const float* from, uint32_t* garage, void* spot, const uint32
 
 // ---- the delivery app's list ----
 // Its script asks of every registered vehicle whether it is a boat, a jet ski, a plane or a helicopter, and leaves those out. For the
-// player's own boats it hears no. No other script does.
+// player's own boats it hears no while the page is Boat Hoes' (hoes.h), and for all else that it is a boat. No other script does.
 constexpr int kModels = 40;
 std::atomic<uint64_t> g_models[kModels];
 Native o_is[2];
@@ -105,9 +106,11 @@ namespace {
 template <int I> void hkIs(Call* c) {
     const uint64_t model = c->argc > 0 ? c->args[0] : 0;
     o_is[I](c);
-    if (!model || !c->ret || !(c->ret[0] & 0xFF) || !ownBoat(model)) return;
+    if (!model || !c->ret || !hoes::on()) return;
     uint64_t none[1] = {};
-    if (static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) == delivery::kScript) c->ret[0] &= ~0xFFull;
+    if (static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) != delivery::kScript) return;
+    if (ownBoat(model)) c->ret[0] &= ~0xFFull;
+    else if (I == 0) c->ret[0] = (c->ret[0] & ~0xFFull) | 1;
 }
 
 // ---- the player's boats ----
@@ -192,6 +195,14 @@ bool isOwn(uint64_t a, uint64_t b) {
     for (const Made& m : g_madeBoats) found |= m.a == a && m.b == b;
     ReleaseSRWLockShared(&g_lock);
     return found && (a || b);
+}
+uint32_t lookOf(uint64_t a, uint64_t b) {
+    AcquireSRWLockShared(&g_lock);
+    uint32_t look = 0;
+    for (const Made& m : g_madeBoats)
+        if (a && m.a == a && m.b == b) look = m.look;
+    ReleaseSRWLockShared(&g_lock);
+    return look;
 }
 int loads() { return g_loads; }
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_enter(place, kind, who, area); }

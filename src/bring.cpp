@@ -1,0 +1,155 @@
+#include "bring.h"
+
+#include <windows.h>
+
+#include <cmath>
+
+#include "game.h"
+#include "gifts.h"
+#include "hooks.h"
+#include "owned.h"
+
+namespace bring {
+namespace {
+
+using calls::bits;
+using calls::Handle;
+using calls::two;
+
+constexpr uint64_t kGirl = 0x6DB272CD165157FAull;  // a_f_y_aa_localsexy_swim_athletic_mid_00
+constexpr float kLeaveAt = 13;                     // metres from the player where she jumps off
+enum class Step { none, load, boat, girl, drive, out, jump, swim };
+Step g_step = Step::none;
+ULONGLONG g_since = 0;  // when that step began
+bool g_made = false;    // in this step
+ULONGLONG g_again = 4000, g_still = 0;  // into the drive: when to tell her the way again, when the boat last moved
+Handle g_boat, g_girl;
+uint64_t g_model = 0;
+uint32_t g_look = 0;
+boats::Spot g_spot;
+float g_sideX = 0, g_sideY = 0;
+int g_jumps = 0;
+
+void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = false, g_again = 4000, g_still = 0; }
+bool yes(uint64_t r) { return r & 0xFF; }
+bool loaded(uint64_t model) {
+    if (yes(host::native(0x622A2E49ED7C4747ull, {model}))) return true;  // HAS_MODEL_LOADED
+    host::native(0x9DB903CF05D701C5ull, {model, 0});                     // REQUEST_MODEL
+    return false;
+}
+void takeAway(Handle& h, uint64_t native) {
+    if (calls::exists(h)) {
+        host::native(0xF7D1A79123E63D77ull, {h.a, h.b, 1, 1});  // SET_ENTITY_AS_MISSION_ENTITY
+        alignas(16) uint64_t handle[2] = {h.a, h.b};
+        host::native(native, {reinterpret_cast<uint64_t>(handle)});
+    }
+    h = {};
+}
+void girlAway() { takeAway(g_girl, 0x066C9A3A33F10EBFull); }  // DELETE_PED
+void done(const char* why) {
+    if (why) game::logf("the delivery ends: %s", why);
+    girlAway();
+    g_boat = {}, to(Step::none);
+}
+void drive(const Handle& ped) {
+    const calls::Vec p = calls::position(ped), b = calls::position(g_boat);
+    const float d = std::hypot(b.x - p.x, b.y - p.y), k = d > 1 ? 7 / d : 0;
+    host::native(0x9A6288581D5D55D0ull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, two(p.x + k * (b.x - p.x), p.y + k * (b.y - p.y)), bits(0), bits(12.0f), 0,
+                                         g_model & 0xFFFFFFFF, 786603, bits(6.0f), bits(20.0f)});  // TASK_VEHICLE_DRIVE_TO_COORD
+}
+
+}  // namespace
+
+bool busy() { return g_step != Step::none; }
+void forget() { g_boat = g_girl = {}, g_step = Step::none; }
+void stop() { girlAway(), forget(); }
+
+bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint32_t dollars) {
+    const auto no = [](const char* t) { return host::subtitle(t), game::logf("Boat Hoes refuses: %s", t), false; };
+    if (g_step != Step::none && g_step != Step::swim) return no("A boat is already on its way.");
+    if (const Handle v = calls::vehicleOf(ped); v && hooks::lookOf(v.a, v.b) == look) return no("You are in that boat already.");
+    const boats::Spot s = hooks::waterByPlayer(16);
+    if (!s.found) return no(s.inSight ? "You can see all the water nearby. Look the other way, then order the boat." : "Boats are only delivered near open water.");
+    owned::Money m;
+    if (dollars && (!owned::money(base, m) || !gifts::spend(calls::inventoryOf(ped), m, dollars))) return no("You don't have the money for the delivery.");
+    girlAway();
+    g_model = model, g_look = look, g_spot = s, g_boat = {}, g_jumps = 0, to(Step::load);
+    return true;
+}
+
+void frame(const Handle& ped) {
+    if (g_step == Step::none) return;
+    const ULONGLONG t = GetTickCount64() - g_since;
+    if (g_step > Step::boat && !calls::exists(g_boat)) return done("the boat is gone");
+    if (g_step > Step::girl && !calls::exists(g_girl)) return done("she is gone");
+    const calls::Vec p = calls::position(ped), b = g_boat ? calls::position(g_boat) : calls::Vec{}, w = g_girl ? calls::position(g_girl) : calls::Vec{};
+    switch (g_step) {
+    case Step::load:
+        if (const bool a = loaded(g_model), c = loaded(kGirl); a && c) return to(Step::boat);
+        if (t > 15000) done("the models did not load");
+        return;
+    case Step::boat: {
+        if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534543525631ull, {g_model, two(g_spot.x, g_spot.y), bits(.5f), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_VEHICLE
+        Handle v;
+        v.a = host::native(0xC9BAE7E4AD0BA2FCull, {two(g_spot.x, g_spot.y), bits(0), bits(15.0f), 0, 0x3006}, &v.b);  // GET_CLOSEST_VEHICLE, boats too
+        if (g_made && calls::exists(v) && !hooks::isOwn(v.a, v.b) && yes(host::native(0x385DDBAAFFBA5AB1ull, {v.a, v.b, g_model}))) {
+            g_boat = v;
+            const bool dressed = yes(host::native(0x0BD67FB8D7739376ull, {v.a, v.b, g_look, 0, 3}));  // the saved look
+            if (!hooks::isOwn(v.a, v.b)) hooks::own(v.a, v.b, g_look);
+            game::logf("the boat is made at %.0f, %.0f, %.0f m away; its look: %s", g_spot.x, g_spot.y, std::hypot(g_spot.x - p.x, g_spot.y - p.y), dressed ? "yes" : "NO");
+            return to(Step::girl);
+        }
+        if (t > 8000) host::subtitle("The boat could not be delivered."), done("the boat was not made");
+        return;
+    }
+    case Step::girl: {
+        if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534550454431ull, {kGirl, two(b.x, b.y), bits(b.z + 2), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_PED
+        alignas(16) uint64_t out[2] = {};
+        if (g_made && yes(host::native(0x58807E9B3CC54789ull, {two(b.x, b.y), bits(b.z + 2), bits(10.0f), 1, 1, reinterpret_cast<uint64_t>(out), 0, 0, 0, 0})) && out[0] &&
+            !(Handle{out[0], out[1]} == ped) && host::native(0x6DEF2C9A2589560Cull, {out[0], out[1]}) == kGirl) {  // GET_CLOSEST_PED, GET_ENTITY_MODEL
+            g_girl = {out[0], out[1]};
+            host::native(0x9268240B607556B2ull, {g_girl.a, g_girl.b, 1});  // SET_BLOCKING_OF_NON_TEMPORARY_EVENTS
+            host::native(0x61E3F9C208A4F29Dull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, static_cast<uint64_t>(-1ll)});  // SET_PED_INTO_VEHICLE, the wheel
+            drive(ped);
+            return to(Step::drive);
+        }
+        if (t > 8000) done("she was not made");  // the boat is there all the same
+        return;
+    }
+    case Step::drive: {
+        if (t > g_again) g_again = t + 4000, drive(ped);  // the player may walk on
+        if (calls::speed(g_boat) > 1 || t < 5000) g_still = t;
+        const float d = std::hypot(b.x - p.x, b.y - p.y);
+        if (d > 400) return done("the player is far away");
+        if (d > kLeaveAt && t - g_still < 3000 && t < 60000) return;
+        host::native(0x5B6F41FD2C24319Eull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, 4160, 0, 0, 0, 0});  // TASK_LEAVE_VEHICLE, at once
+        game::logf("she stops %.0f m from the player after %llu s", d, t / 1000);
+        return to(Step::out);
+    }
+    case Step::out:
+        if (t < 1500) return;
+        // over the side that is further from the player
+        g_sideX = std::cos(g_spot.heading), g_sideY = std::sin(g_spot.heading);
+        if (const float dx = b.x - p.x, dy = b.y - p.y, l = std::hypot(dx, dy); l > .5f) g_sideX = dx / l, g_sideY = dy / l;
+        if (g_jumps % 2) g_sideX = -g_sideX, g_sideY = -g_sideY;
+        host::native(0xFB1F984EF51BF79Eull, {g_girl.a, g_girl.b, 1});  // TASK_JUMP
+        return to(Step::jump);
+    case Step::jump:
+        if (t > 150 && t < 650) host::native(0x91692E90E3664484ull, {g_girl.a, g_girl.b, two(5 * g_sideX, 5 * g_sideY), bits(t < 350 ? 4.0f : 0.0f)});  // SET_ENTITY_VELOCITY
+        if (t < 2500) return;
+        if (const bool wet = yes(host::native(0x53BB98DC221A3EDAull, {g_girl.a, g_girl.b})); !wet && ++g_jumps < 3)  // IS_ENTITY_IN_WATER
+            return game::logf("she is not in the water (%.1f %.1f %.1f, the boat %.1f %.1f %.1f): once more", w.x, w.y, w.z, b.x, b.y, b.z), to(Step::out);
+        else game::logf("she %s", wet ? "is in the water" : "did NOT get into the water");
+        host::native(0xB0E190742894A84Bull, {g_girl.a, g_girl.b, two(b.x + 60 * g_sideX, b.y + 60 * g_sideY), bits(0), bits(2.0f), 0xFFFFFFFFull, bits(40000.0f), bits(0), 0, 0, 0});  // TASK_GO_STRAIGHT_TO_COORD
+        return to(Step::swim);
+    case Step::swim: {
+        const bool seen = yes(host::native(0x272487E09EC3EA2Aull, {g_girl.a, g_girl.b}));  // IS_ENTITY_ON_SCREEN
+        const float d = std::hypot(w.x - p.x, w.y - p.y);
+        if ((t > 6000 && !seen) || d > 80 || t > 90000) done("she has swum away");
+        return;
+    }
+    default: return;
+    }
+}
+
+}  // namespace bring

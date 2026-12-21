@@ -12,6 +12,7 @@
 #include "listing.h"
 #include "owned.h"
 #include "sale.h"
+#include "script_file.h"
 #include "settings.h"
 #include "shop_wire.h"
 #include "shops.h"
@@ -33,13 +34,8 @@ SRWLOCK g_lock = SRWLOCK_INIT;
 wire::Do g_todo[8];
 int g_todos = 0;
 bool g_here = false;
-wchar_t g_script[MAX_PATH], g_art[MAX_PATH], g_artDir[MAX_PATH];
+ScriptFile g_file;
 
-vise_str_view_t view(const char* s) { return {s, strlen(s)}; }
-void emit(const char* name, const char* json) {
-    const vise_host_api_v1* a = host::api();
-    if (a && a->emit_event) a->emit_event(a->ctx, view(name), view(json), 0);
-}
 void VISE_CALL heard(void*, vise_str_view_t, vise_str_view_t payload) {
     char in[256];
     if (payload.len >= sizeof(in)) return;
@@ -65,48 +61,6 @@ void forget() {
     AcquireSRWLockExclusive(&g_lock);
     g_todos = 0;
     ReleaseSRWLockExclusive(&g_lock);
-}
-
-bool resource(int id, const char*& data, DWORD& size) {
-    HMODULE m = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&resource), &m);
-    const HRSRC r = m ? FindResourceW(m, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10)) : nullptr;  // RT_RCDATA
-    const HGLOBAL g = r ? LoadResource(m, r) : nullptr;
-    data = g ? static_cast<const char*>(LockResource(g)) : nullptr;
-    size = r ? SizeofResource(m, r) : 0;
-    return data && size;
-}
-bool put(const wchar_t* path, const char* head, const char* body, DWORD size) {
-    const HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    DWORD n = 0, m = 0;
-    const DWORD h = static_cast<DWORD>(strlen(head));
-    const bool ok = (!h || (WriteFile(f, head, h, &n, nullptr) && n == h)) && WriteFile(f, body, size, &m, nullptr) && m == size;
-    CloseHandle(f);
-    return ok;
-}
-void writeScript() {
-    wchar_t dir[MAX_PATH];
-    const HMODULE core = GetModuleHandleW(L"vise_core.dll");
-    if (!core || !GetModuleFileNameW(core, dir, MAX_PATH)) return game::logf("the shop's menu: VISE's folder wasn't found");
-    if (wchar_t* cut = wcsrchr(dir, L'\\')) *cut = 0;
-    wcscat_s(dir, L"\\scripts");
-    CreateDirectoryW(dir, nullptr);
-    swprintf_s(g_artDir, L"%s\\vicegarageboats_shop", dir);
-    swprintf_s(g_script, L"%s\\vicegarageboats_shop.luau", dir);
-    CreateDirectoryW(g_artDir, nullptr);
-    const char *script = nullptr, *art = nullptr;
-    DWORD scriptSize = 0, artSize = 0;
-    char head[80] = "";
-    const bool found = resource(201, script, scriptSize) && resource(202, art, artSize);
-    if (found) {  // the game keeps a picture by its name, so a different one needs another name
-        uint32_t sum = 2166136261u;
-        for (DWORD i = 0; i < artSize; i++) sum = (sum ^ static_cast<uint8_t>(art[i])) * 16777619u;
-        swprintf_s(g_art, L"%s\\art_%08x.png", g_artDir, sum);
-        snprintf(head, sizeof(head), "local ART = \"vicegarageboats_shop/art_%08x.png\"\n", sum);
-    }
-    if (!found || !put(g_art, "", art, artSize) || !put(g_script, head, script, scriptSize))
-        game::logf("the shop's menu could not be written to VISE's scripts folder");
 }
 
 // ---- the boat in the shop ----
@@ -294,7 +248,7 @@ void choose(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&o
 }  // namespace
 
 void start() {
-    writeScript();
+    g_file.write(201, 202, L"vicegarageboats_shop");
     const vise_host_api_v1* a = host::api();
     if (!a || !a->subscribe_event || !a->emit_event) return game::logf("the shop's menu: this VISE has no events");
     if (const vise_status_t s = a->subscribe_event(a->ctx, view(kDo), heard, nullptr, &g_sub); s != VISE_OK) return game::logf("the shop's menu: no events: %s", vise_status_name(s));
@@ -304,7 +258,7 @@ void stop() {
     if (g_open.shop >= 0) emit(kState, "{\"v\":1,\"open\":false}");
     const vise_host_api_v1* a = host::api();
     if (a && a->unsubscribe_event && (g_sub.id || g_sub.generation)) a->unsubscribe_event(a->ctx, g_sub), g_sub = {};
-    if (g_script[0] && g_art[0]) DeleteFileW(g_script), DeleteFileW(g_art), RemoveDirectoryW(g_artDir);
+    g_file.remove();
 }
 void saveLoaded() { close(), g_gate.open(); }
 

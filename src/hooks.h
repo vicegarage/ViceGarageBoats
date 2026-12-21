@@ -22,6 +22,7 @@ void tell(const Now&);
 void eye(const boats::Eye&);  // the camera, every frame
 void ownBoats(const uint64_t* models, int count);  // the models of the registered boats
 bool isOwn(uint64_t a, uint64_t b);  // whether that vehicle (its handle) is one of the registered boats: made by the game as one, or registered since
+uint32_t lookOf(uint64_t a, uint64_t b);  // its saved look, 0 when it is none of them
 void own(uint64_t a, uint64_t b, uint32_t look);  // it has been registered with that look
 struct Twin { uint64_t a = 0, b = 0; };
 // Of two vehicles that are the same registered boat, the one to take away: the older, but never the one the player is in. a 0: there are none.

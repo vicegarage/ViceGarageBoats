@@ -7,6 +7,7 @@
 
 #include "boat_rules.h"
 #include "game.h"
+#include "hoes.h"
 #include "hooks.h"
 #include "host.h"
 #include "over.h"
@@ -43,10 +44,14 @@ bool hkMessage(uint32_t channel, uint32_t* out) {
     if (!r || channel != kPhone || !rows::copy(m, out, sizeof(m)) || m[0] != kSelected || !inApp()) return r;
     if (m[2] == kRow) g_page = 0;
     if ((m[2] != kRequest && m[2] != kFree) || !g_page) return r;
-    // When it can't be brought the app hears instead that the button has the focus, so nothing is ordered or paid.
-    const boats::Refuse why = hooks::refusal(hooks::ownBoat(g_page));
-    if (why == boats::Refuse::no) return r;
     const uint32_t focus[4] = {kFocus, 0, 0, kRows};
+    if (hoes::on()) {  // a boat is ours to bring: the app hears that the button has the focus, so it orders nothing
+        if (rows::copy(out, focus, sizeof(focus))) hoes::ordered(g_page, m[2] == kFree);
+        return r;
+    }
+    // When it can't be brought the app hears instead that the button has the focus, so nothing is ordered or paid.
+    const boats::Refuse why = hooks::refusal(false);
+    if (why == boats::Refuse::no) return r;
     if (rows::copy(out, focus, sizeof(focus))) g_said = why;
     return r;
 }

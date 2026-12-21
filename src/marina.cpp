@@ -12,6 +12,7 @@
 #include "game.h"
 #include "game_calls.h"
 #include "gifts.h"
+#include "hoes.h"
 #include "hooks.h"
 #include "icons.h"
 #include "listing.h"
@@ -206,8 +207,18 @@ void countBoats() {
     static owned::List all;
     static int had = -1;
     if (!owned::read(g_base, all)) return;
-    int boats = 0;
-    for (int i = 0; i < all.count; i++) boats += all.all[i].boat && !all.all[i].empty();
+    int boats = 0, n = 0;
+    uint64_t models[40];
+    for (int i = 0; i < all.count; i++) {
+        if (!all.all[i].boat || all.all[i].empty()) continue;
+        boats++;
+        const boats::Kind* k = boats::byItem(all.all[i].key);
+        const uint64_t model = k ? host::native(0x745232A5EAF4CDBFull, {k->model}) : 0;
+        bool known = !model;
+        for (int j = 0; j < n; j++) known |= models[j] == model;
+        if (!known && n < 40) models[n++] = model;
+    }
+    hooks::ownBoats(models, n);  // Boat Hoes lists these
     if (boats != had) had = boats, game::logf("%d boats registered, of %d vehicles", boats, all.count);
 }
 
@@ -222,13 +233,13 @@ bool start() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&keepRows), &h)) return false;
     g_keeper = CreateThread(nullptr, 0, keepRows, h, 0, nullptr);
     if (!g_keeper) FreeLibrary(h);
-    if (g_keeper) shop::start();
+    if (g_keeper) shop::start(), hoes::start();
     return g_keeper != nullptr;
 }
 
 void stop() {
     g_stop = true;
-    shop::stop();
+    shop::stop(), hoes::stop();
     if (!g_keeper) return;
     WaitForSingleObject(g_keeper, 2000);
     CloseHandle(g_keeper);
@@ -259,11 +270,11 @@ void script() {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), fuel::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded();
         }
         const calls::Handle ped = calls::player();
         const bool playing = calls::exists(ped) && tables::placesIn();
-        if (playing) at.letGo(ped), hooks::eye(calls::eye());
+        if (playing) at.letGo(ped), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
         if (playing && gate.settled()) shop::frame(g_base, ped, owned);  // not before it is certain what the player owns
         if (now < look) continue;
         look = now + 250;

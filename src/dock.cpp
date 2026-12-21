@@ -123,6 +123,15 @@ const boats::Kind* kindOf(const calls::Handle& v) {
     return found;
 }
 
+// Another item of the game for the same model that can be registered: the game has two of some boats (Skivvy, Airgator, Lure Predator) and
+// refuses to sell the first of them (status 6, seen 2026-12-21), so registering falls back to the other.
+const boats::Kind* sameModel(const boats::Kind& k) {
+    const uint64_t model = host::native(0x745232A5EAF4CDBFull, {k.model});
+    for (const boats::Kind& o : boats::kKinds)
+        if (&o != &k && o.keeps && o.item != k.item && host::native(0x745232A5EAF4CDBFull, {o.model}) == model) return &o;
+    return nullptr;
+}
+
 int g_said = -1;  // the dock where the player has been told; until he leaves it
 calls::Handle g_mine;  // registered here
 
@@ -186,6 +195,8 @@ void look(uint8_t* base, const calls::Handle& ped, const calls::Vec& p, const bo
             if (owned::Money m; !owned::money(base, m)) snprintf(t, sizeof(t), "The boat could not be registered."), game::logf("the player's money was not found");
             else if (m.dollars < fee) snprintf(t, sizeof(t), "Registering this boat costs $%u. You don't have enough money.", fee);
             else if (enroll(base, at, v, *kind, inventory, m, price, fee, owned)) g_mine = v, snprintf(t, sizeof(t), "Your boat is registered and repaired. The fee was $%u.", fee);
+            else if (const boats::Kind* other = sameModel(*kind); other && enroll(base, at, v, *other, inventory, m, price, fee, owned))
+                g_mine = v, snprintf(t, sizeof(t), "Your boat is registered and repaired. The fee was $%u.", fee), game::logf("registered as %08X instead", other->item);
             else snprintf(t, sizeof(t), "The boat could not be registered.");
             break;
         case boats::Dock::notBoat: snprintf(t, sizeof(t), "Only boats can be registered here."); break;

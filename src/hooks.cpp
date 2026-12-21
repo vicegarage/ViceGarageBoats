@@ -204,16 +204,16 @@ int loads() { return g_loads; }
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_enter(place, kind, who, area); }
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_leave(place, kind, who, area); }
 
-boats::Spot waterByPlayer(float length) {
+boats::Way waterByPlayer(float length, const boats::Point* from, float width) {
     const Now p = now();
     struct Around { float z, height, radius; boats::Eye eye; } around{p.z, 0, length / 2 + 4, {}};
     AcquireSRWLockShared(&g_lock);
     around.eye = g_eye;
     ReleaseSRWLockShared(&g_lock);
-    return boats::onWater(p.x, p.y, length,
+    return boats::wayOverWater(p.x, p.y, length,
         [](void* self, float x, float y) { auto* a = static_cast<Around*>(self); return waterAt(x, y, a->z, a->height); },
         [](void* self, float x, float y) { return solidAt(x, y, static_cast<Around*>(self)->height); },
-        [](void* self, float x, float y) { const auto* a = static_cast<Around*>(self); return boats::inView(a->eye, x, y, a->radius); }, &around);
+        [](void* self, float x, float y) { const auto* a = static_cast<Around*>(self); return boats::inView(a->eye, x, y, a->radius); }, &around, from, width);
 }
 
 // The game's own search for a space, asked ahead: whether the car in use would find one.
@@ -229,7 +229,7 @@ boats::Refuse refusal(bool boat) {
     boats::Order o;
     o.boat = boat, o.water = !boat;
     if (boat) {
-        const boats::Spot s = waterByPlayer(16);
+        const boats::Spot s = waterByPlayer(16).spot;
         o.water = s.found, o.inSight = s.inSight;
     }
     if (owned::read(g_base, all))

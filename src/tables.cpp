@@ -101,7 +101,7 @@ bool pointsOf(uint8_t* row, const Marina& m) {
     for (int i = 0; i < m.count; i++) {
         uint8_t* p = points + 0x40 * n++;
         memcpy(p, spot, 0x40);
-        at<uint32_t>(p) = marinas::berthName(i);
+        at<uint32_t>(p) = marinas::berthName(marinas::slotOf(m, i));
         put(p, m.berths[i].x, m.berths[i].y, marinas::kWaterline);
         at<float>(p + 0x20) = m.berths[i].heading * 0.01745329252f;
     }
@@ -172,21 +172,26 @@ bool berthPrices(uint8_t* row) {
     return true;
 }
 
-// What a boat fits in: the berths. And for the moment it is handed out, the slot new vehicles arrive in as well.
+// What a boat fits in: the berths of its size and of the bigger ones. And for the moment it is handed out, the slot new vehicles arrive in as well.
 constexpr int kInUse = sizeof(owned::kInUseSlots) / sizeof(owned::kInUseSlots[0]);
-struct Fits { uint32_t berths[kBerths + kInUse]; };
+constexpr int kKinds = sizes::kCount + 1;  // of sizes: too big for any berth as well
+struct Fits { uint32_t slots[kKinds][kBerths + kInUse]; int count[kKinds]; };
 Fits* g_fits;
 uint8_t* g_layouts[boats::kCount];
 void fitIn(int kind) {
-    if (g_layouts[kind]) publish(g_layouts[kind] + 0x28, g_layouts[kind] + 0x30, g_fits->berths, kBerths + kInUse);
+    const int s = static_cast<int>(boats::kKinds[kind].size());
+    if (g_layouts[kind]) publish(g_layouts[kind] + 0x28, g_layouts[kind] + 0x30, g_fits->slots[s], g_fits->count[s]);
 }
 bool boatSlots(uint8_t* rows, int n) {
     if (!g_fits) {
         auto* f = reinterpret_cast<Fits*>(memory(sizeof(Fits)));  // the game keeps the address: it must outlive a reload of the mod
         if (!f) return false;
-        for (int b = 0; b < kBerths; b++) f->berths[b] = marinas::berthName(b);
-        for (int u = 0; u < kInUse; u++) f->berths[kBerths + u] = owned::kInUseSlots[u];  // not in a garage: hooks.cpp sees to that
-        std::sort(f->berths, f->berths + kBerths + kInUse);
+        for (int s = 0; s < kKinds; s++) {
+            int& c = f->count[s] = 0;
+            for (int b = sizes::kFirst[s]; b < kBerths; b++) f->slots[s][c++] = marinas::berthName(b);
+            for (const uint32_t u : owned::kInUseSlots) f->slots[s][c++] = u;  // not in a garage: hooks.cpp sees to that
+            std::sort(f->slots[s], f->slots[s] + c);
+        }
         g_fits = f;
     }
     int found = 0;

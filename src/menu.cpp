@@ -25,6 +25,17 @@ void dollars(char (&to)[32], uint32_t n) {  // $1,000,000
     else snprintf(to, sizeof(to), "$%u", n);
 }
 
+void spotsOf(const marinas::Marina& m, char* to, size_t size) {  // "4 small and 1 medium spot"
+    const char* const names[] = {"small", "medium", "big"};
+    int kinds = 0, said = 0, last = 0;
+    size_t n = 0;
+    for (const sizes::Size z : {sizes::Size::small, sizes::Size::medium, sizes::Size::big}) kinds += marinas::countOf(m, z) > 0;
+    for (int z = 0; z < sizes::kCount; z++)
+        if (const int c = marinas::countOf(m, static_cast<sizes::Size>(z)))
+            n += snprintf(to + n, size - n, "%s%d %s", !said ? "" : said + 1 == kinds ? " and " : ", ", c, names[z]), said++, last = c;
+    snprintf(to + n, size - n, last == 1 ? " spot" : " spots");
+}
+
 int32_t rows(family::Row* out, int32_t room) {
     if (room <= kDefaults) return 0;
     const settings::Settings s = settings::now();
@@ -35,10 +46,12 @@ int32_t rows(family::Row* out, int32_t room) {
         snprintf(r.label, sizeof(r.label), "%s", kAll[g].name);
         snprintf(r.state, sizeof(r.state), "%s", coming ? "Yours in a moment" : is == State::owned ? "Owned" : is == State::forSale ? "For sale" : is == State::notYet ? "Not on sale yet" : "");
         dollars(r.value, s.dollars[g]);
+        char spots[48];
+        spotsOf(kAll[g], spots, sizeof(spots));
         if (coming) snprintf(r.note, sizeof(r.note), "You get this marina as soon as you are back in the game.");
-        else if (is == State::owned) snprintf(r.note, sizeof(r.note), "%d berths. You own this marina. Its price counts for your other saves.", kAll[g].count);
-        else if (is == State::notYet) snprintf(r.note, sizeof(r.note), "%d berths. On sale in the realty app on your phone once you have reached home %d. The price is the same for all saves.", kAll[g].count, kAll[g].home);
-        else snprintf(r.note, sizeof(r.note), "%d berths. On sale in the realty app on your phone. The price is the same for all saves.", kAll[g].count);
+        else if (is == State::owned) snprintf(r.note, sizeof(r.note), "%s. You own this marina. Its price counts for your other saves.", spots);
+        else if (is == State::notYet) snprintf(r.note, sizeof(r.note), "%s. On sale in the realty app on your phone once you have reached home %d. The price is the same for all saves.", spots, kAll[g].home);
+        else snprintf(r.note, sizeof(r.note), "%s. On sale in the realty app on your phone. The price is the same for all saves.", spots);
         if (coming || is == State::owned || is == State::unknown) continue;
         r.does |= family::kCanSelect;
         snprintf(r.select, sizeof(r.select), "get it for free");

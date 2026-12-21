@@ -163,9 +163,10 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
 
     wire::Row& reg = s.service[2];
     set(reg.id, "register"), set(reg.label, "Register"), set(reg.title, "Register"), set(reg.desc, "Swap plates and register this vehicle as yours."), set(reg.act, "BUY");
-    int all = 0;
-    for (int g = 0; g < marinas::kCount; g++) all += owned[g] ? marinas::kAll[g].count : 0;
-    const int free = dock::freeBerths(base, owned);
+    bool any = false;
+    for (const bool o : owned) any |= o;
+    const sizes::Size size = kind ? kind->size() : sizes::Size::none;
+    const dock::Room room = dock::room(base, owned, size);
     set(reg.icon, "boat");
     if (dock::isMine(g_open.boat)) reg.off = true, set(reg.icon, "check"), set(reg.sign, "check"), set(reg.status, "Registered");
     else if (!kind || !kind->keeps || !price) locked(reg, "This boat can't be registered");
@@ -173,9 +174,11 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
         const uint32_t fee = sale::registerFee(price, settings::now().registering);
         wire::dollars(reg.price, sizeof(reg.price), fee, "$"), reg.lacking = m.dollars < fee;
         char t[40];
-        snprintf(t, sizeof(t), "%d/%d Stored boats", all - free, all);
-        if (!all) locked(reg, "You need a marina to register a boat");
-        else if (free <= 0) locked(reg, t);
+        snprintf(t, sizeof(t), "%d/%d Stored boats", room.all - room.free, room.all);
+        if (size == sizes::Size::none) locked(reg, "Too big for any marina");
+        else if (!any) locked(reg, "You need a marina to register a boat");
+        else if (!room.all) locked(reg, size == sizes::Size::big ? "You need a marina with a big spot" : "You need a marina with a medium spot");
+        else if (room.free <= 0) locked(reg, t);
         else set(reg.sign, "boat"), set(reg.status, t), reg.off = reg.lacking;
     }
 

@@ -270,7 +270,7 @@ void script() {
         look = now + 250;
         if (playing) {
             const calls::Vec p = calls::position(ped);
-            hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::freeBerths(g_base, owned) > 0});
+            hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::room(g_base, owned, sizes::Size::small).free > 0});
             if (p.x != 0 || p.y != 0) at.look(p, owned::whoOf(calls::inventoryOf(ped)), owned);
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
@@ -286,7 +286,7 @@ void script() {
             else showAgain = now + 30000;
         }
         countBoats();
-        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped)), dock::sendBack(ped, owned);
+        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped)), dock::sendBack(ped, owned), dock::keepFree(ped, owned);
         fuel::look(g_base, ped, calls::position(ped));
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu

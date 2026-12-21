@@ -19,26 +19,44 @@ namespace {
 using marinas::kAll;
 using marinas::kCount;
 
-struct Berths { int free = 0, marina = -1; uint32_t slot = 0; owned::Holder holder; };
-// The free berths in the player's marinas, and one of them, in the marina nearest to that place.
-Berths berths(uint8_t* base, float x, float y, const bool (&owned)[kCount]) {
+using sizes::Size;
+constexpr float kDegree = 0.01745329252f;
+
+struct Berths { int free = 0, all = 0, marina = -1; uint32_t slot = 0; owned::Holder holder; };
+// The berths in the player's marinas for a boat of that size, and a free one: the smallest it fits in, in the marina nearest to that place.
+Berths berths(uint8_t* base, float x, float y, const bool (&owned)[kCount], Size size) {
     static owned::Holder h;
     Berths b;
     float least = 1e9f;
+    Size best = Size::none;
     for (int g = 0; g < kCount; g++) {
         if (!owned[g] || !owned::holderOf(base, kAll[g].item, h)) continue;
-        uint32_t first = 0;
+        const float d = std::hypot(kAll[g].at.x - x, kAll[g].at.y - y);
         for (int i = 0; i < kAll[g].count; i++) {
+            const Size s = kAll[g].berths[i].size;
+            if (s < size) continue;
+            b.all++;
+            const uint32_t slot = marinas::berthName(marinas::slotOf(kAll[g], i));
             bool taken = false;
-            for (int t = 0; t < h.count; t++) taken |= h.taken[t] == marinas::berthName(i);
+            for (int t = 0; t < h.count; t++) taken |= h.taken[t] == slot;
             if (taken) continue;
             b.free++;
-            if (!first) first = marinas::berthName(i);
+            if (s < best || (s == best && d < least)) best = s, least = d, b.marina = g, b.slot = slot, b.holder = h;
         }
-        const float d = std::hypot(kAll[g].at.x - x, kAll[g].at.y - y);
-        if (first && d < least) least = d, b.marina = g, b.slot = first, b.holder = h;
     }
     return b;
+}
+
+Size sizeOf(uint32_t item) {
+    const boats::Kind* k = boats::byItem(item);
+    return k ? k->size() : Size::none;
+}
+// Whether a boat is where it can lie: in a berth its marina has, and one big enough. (An older version of this mod had other berths.)
+bool inBerth(const owned::Vehicle& v) {
+    const int g = marinas::byItem(v.garage);
+    for (int i = 0; g >= 0 && i < kAll[g].count; i++)
+        if (marinas::berthName(marinas::slotOf(kAll[g], i)) == v.slot) return kAll[g].berths[i].size >= sizeOf(v.key);
+    return false;
 }
 
 // What the game writes itself into the item of a vehicle that is put away.
@@ -59,7 +77,7 @@ bool pay(uint32_t inventory, const owned::Money& money, uint32_t item, uint32_t 
 
 // A boat that is not in a marina gets a berth.
 bool toBerth(uint8_t* base, const owned::Vehicle was, uint32_t inventory, const bool (&owned)[kCount]) {
-    const Berths b = berths(base, 0, 0, owned);
+    const Berths b = berths(base, 0, 0, owned, sizeOf(was.key));
     if (b.marina < 0 || !gifts::move(inventory, was.idLo, was.idHi, b.holder.idLo, b.holder.idHi, b.slot)) return false;
     if (const owned::Vehicle* w = find(base, was.idLo, was.idHi)) setAway(w->item, b.slot, kAll[b.marina].item);
     return true;
@@ -68,9 +86,9 @@ bool toBerth(uint8_t* base, const owned::Vehicle was, uint32_t inventory, const 
 // Registers the boat straight into a berth. It never becomes the vehicle the character uses: that stays the car it was.
 bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uint32_t inventory, uint32_t price, uint32_t fee, const bool (&owned)[kCount]) {
     const calls::Vec p = calls::position(boat);
-    const Berths b = berths(base, p.x, p.y, owned);
+    const Berths b = berths(base, p.x, p.y, owned, kind.size());
     owned::Money money;
-    if (b.marina < 0) return game::logf("no berth is free"), false;
+    if (b.marina < 0) return game::logf("no berth is free for a boat of that size"), false;
     if (!owned::money(base, money) || money.dollars < fee) return game::logf("not enough money for the fee of $%u", fee), false;
     const uint32_t look = static_cast<uint32_t>(host::native(0xB06B500DCD937238ull, {boat.a, boat.b, 0}));  // the game keeps how it looks
     if (!look) return game::logf("the game did not keep the boat's look"), false;
@@ -206,18 +224,58 @@ void berthLeftOver(uint8_t* base, uint32_t inventory, const bool (&owned)[kCount
     static ULONGLONG since = 0, again = 0;
     const ULONGLONG t = GetTickCount64();
     if (t < again || !owned::read(base, g_all)) return;
-    const owned::Vehicle* left = nullptr;
-    for (int i = 0; i < g_all.count && !left; i++)
-        if (const owned::Vehicle& v = g_all.all[i]; v.boat && !v.inUse() && v.look && marinas::byItem(v.garage) < 0) left = &v;
+    const owned::Vehicle* left = nullptr;  // one there is a berth for, before any there is none for
+    bool can = false;
+    for (int i = 0; i < g_all.count && !can; i++)
+        if (const owned::Vehicle& v = g_all.all[i]; v.boat && !v.inUse() && v.look && !inBerth(v))
+            if (can = berths(base, 0, 0, owned, sizeOf(v.key)).marina >= 0; can || !left) left = &v;
     if (!left) return void(lo = hi = 0);
     if (left->idLo != lo || left->idHi != hi) return void((lo = left->idLo, hi = left->idHi, since = t));
     if (t - since < 3000) return;  // the game may be in the middle of changing places
     const bool done = toBerth(base, *left, inventory, owned);
-    game::logf("a boat was not in a marina: %s", done ? "it has a berth now" : "no berth is free");
+    game::logf("a boat was not in a berth of a marina that fits it: %s", done ? "it has a berth now" : "no berth is free");
     lo = hi = 0, again = t + (done ? 0 : 60000);
 }
 
-int freeBerths(uint8_t* base, const bool (&owned)[kCount]) { return berths(base, 0, 0, owned).free; }
+Room room(uint8_t* base, const bool (&owned)[kCount], Size size) {
+    const Berths b = berths(base, 0, 0, owned, size);
+    return {b.free, b.all};
+}
+
+// The game has boats of its own lie at the piers, also where the player's berths are, and puts new ones there when they are gone. They are taken away,
+// but not before the player's eyes, nor one with somebody in it, one a script needs, or one the player came with.
+void keepFree(const calls::Handle& ped, const bool (&owned)[kCount]) {
+    static ULONGLONG next = 0;
+    static calls::Handle came[8];
+    static int newest = 0;
+    if (const calls::Handle in = calls::vehicleOf(ped); in && !(in == came[newest])) came[newest = (newest + 1) % 8] = in;
+    const ULONGLONG t = GetTickCount64();
+    if (t < next) return;
+    next = t + 2000;
+    const calls::Vec p = calls::position(ped);
+    for (int g = 0; g < kCount; g++) {
+        const marinas::Marina& m = kAll[g];
+        if (!owned[g] || std::hypot(m.berths[0].x - p.x, m.berths[0].y - p.y) > 250) continue;
+        float x = 0, y = 0, reach = 0;
+        for (int i = 0; i < m.count; i++) x += m.berths[i].x / m.count, y += m.berths[i].y / m.count;
+        for (int i = 0; i < m.count; i++) reach = std::fmax(reach, std::hypot(m.berths[i].x - x, m.berths[i].y - y));
+        calls::Handle away[16];
+        int n = 0;
+        calls::vehiclesNear(x, y, reach + 20, [&](const calls::Handle& h) {
+            const calls::Vec b = calls::position(h);
+            bool there = false, his = isMine(h);
+            for (int i = 0; i < m.count; i++) there |= sizes::covers(m.berths[i].size, m.berths[i].heading * kDegree, b.x - m.berths[i].x, b.y - m.berths[i].y);
+            for (const calls::Handle& c : came) his |= c == h;
+            if (n == 16 || !there || his || !isBoat(h)) return;
+            if (host::native(0xB24B442EEC7E6F09ull, {h.a, h.b}) & 0xFF) return;  // IS_ENTITY_A_MISSION_ENTITY
+            if (!(host::native(0x355B131B1FAD3E4Eull, {h.a, h.b, calls::s32(0xFFFFFFFF), 0}) & 0xFF)) return;  // IS_VEHICLE_SEAT_FREE: the driver's
+            if (std::hypot(b.x - p.x, b.y - p.y) < 100 && (host::native(0x272487E09EC3EA2Aull, {h.a, h.b}) & 0xFF)) return;  // IS_ENTITY_ON_SCREEN
+            away[n++] = h;
+        });
+        for (int i = 0; i < n; i++) takeAway(away[i]);
+        if (n) game::logf("%d of the game's boats lay in the berths of %s: taken away", n, m.name);
+    }
+}
 
 bool enroll(uint8_t* base, const calls::Handle& boat, uint32_t inventory, const bool (&owned)[kCount]) {
     const boats::Kind* kind = kindOf(boat);

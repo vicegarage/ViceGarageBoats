@@ -93,13 +93,19 @@ void writeScript() {
     wcscat_s(dir, L"\\scripts");
     CreateDirectoryW(dir, nullptr);
     swprintf_s(g_artDir, L"%s\\vicegarageboats_shop", dir);
-    swprintf_s(g_art, L"%s\\art.png", g_artDir);
     swprintf_s(g_script, L"%s\\vicegarageboats_shop.luau", dir);
     CreateDirectoryW(g_artDir, nullptr);
-    const char *script, *art;
-    DWORD scriptSize, artSize;
-    if (!resource(201, script, scriptSize) || !resource(202, art, artSize) || !put(g_art, "", art, artSize) ||
-        !put(g_script, "local ART = \"vicegarageboats_shop/art.png\"\n", script, scriptSize))
+    const char *script = nullptr, *art = nullptr;
+    DWORD scriptSize = 0, artSize = 0;
+    char head[80] = "";
+    const bool found = resource(201, script, scriptSize) && resource(202, art, artSize);
+    if (found) {  // the game keeps a picture by its name, so a different one needs another name
+        uint32_t sum = 2166136261u;
+        for (DWORD i = 0; i < artSize; i++) sum = (sum ^ static_cast<uint8_t>(art[i])) * 16777619u;
+        swprintf_s(g_art, L"%s\\art_%08x.png", g_artDir, sum);
+        snprintf(head, sizeof(head), "local ART = \"vicegarageboats_shop/art_%08x.png\"\n", sum);
+    }
+    if (!found || !put(g_art, "", art, artSize) || !put(g_script, head, script, scriptSize))
         game::logf("the shop's menu could not be written to VISE's scripts folder");
 }
 
@@ -200,6 +206,7 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
     int all = 0;
     for (int g = 0; g < marinas::kCount; g++) all += owned[g] ? marinas::kAll[g].count : 0;
     const int free = dock::freeBerths(base, owned);
+    set(reg.icon, "boat");
     if (dock::isMine(g_open.boat)) reg.off = true, set(reg.icon, "check"), set(reg.sign, "check"), set(reg.status, "Registered");
     else if (!kind || !kind->keeps || !price) locked(reg, "This boat can't be registered");
     else {
@@ -291,7 +298,7 @@ void stop() {
     if (g_open.shop >= 0) emit(kState, "{\"v\":1,\"open\":false}");
     const vise_host_api_v1* a = host::api();
     if (a && a->unsubscribe_event && (g_sub.id || g_sub.generation)) a->unsubscribe_event(a->ctx, g_sub), g_sub = {};
-    if (g_script[0]) DeleteFileW(g_script), DeleteFileW(g_art), RemoveDirectoryW(g_artDir);
+    if (g_script[0] && g_art[0]) DeleteFileW(g_script), DeleteFileW(g_art), RemoveDirectoryW(g_artDir);
 }
 void saveLoaded() { close(), g_gate.open(); }
 

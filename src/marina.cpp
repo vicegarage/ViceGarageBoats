@@ -206,23 +206,13 @@ private:
     ULONGLONG next_ = 0;
 };
 
-void tellOwnBoats() {  // the delivery app may list these
+void countBoats() {
     static owned::List all;
     static int had = -1;
     if (!owned::read(g_base, all)) return;
-    uint64_t models[40];
-    int n = 0, boatsOwned = 0;
-    for (int i = 0; i < all.count; i++) {
-        if (!all.all[i].boat) continue;
-        boatsOwned++;
-        const boats::Kind* k = boats::byItem(all.all[i].key);
-        const uint64_t model = host::native(0x745232A5EAF4CDBFull, {k->model});
-        bool known = !model;
-        for (int j = 0; j < n; j++) known |= models[j] == model;
-        if (!known && n < 40) models[n++] = model;
-    }
-    hooks::ownBoats(models, n);
-    if (boatsOwned != had) had = boatsOwned, game::logf("%d boats registered, of %d vehicles", boatsOwned, all.count);
+    int boats = 0;
+    for (int i = 0; i < all.count; i++) boats += all.all[i].boat;
+    if (boats != had) had = boats, game::logf("%d boats registered, of %d vehicles", boats, all.count);
 }
 
 }  // namespace
@@ -298,7 +288,7 @@ void script() {
             if (pictures::show(shown)) shown++;
             else showAgain = now + 30000;
         }
-        tellOwnBoats();
+        countBoats();
         if (sure) dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned);
         fuel::look(g_base, ped, calls::position(ped));
         for (int g = 0; g < kCount; g++)

@@ -52,7 +52,7 @@ struct Squares {
     float x, y;
     At isWater, isSolid;
     void* self;
-    const Point* from;
+    const Spot* from;
     std::vector<uint8_t> known = std::vector<uint8_t>(kSide * kSide);  // 0 not asked, 1 open, 2 not
     Point mid(int c) const { return {x + (c % kSide - kHalf) * kSize, y + (c / kSide - kHalf) * kSize}; }
     float away(int c) const { return std::hypot(static_cast<float>(c % kSide - kHalf), static_cast<float>(c / kSide - kHalf)) * kSize; }
@@ -88,10 +88,10 @@ struct Squares {
 };
 // The last metres, in squares of 1 m: where the outline of the boat fits.
 struct Berthing {
-    static constexpr int kHalf = 60, kSide = 2 * kHalf + 1;
-    static constexpr float kNear = 25, kRunIn = 15;  // m from the player to the boat's middle at most; how far it comes straight in
+    static constexpr int kHalf = 90, kSide = 2 * kHalf + 1;
+    static constexpr float kNear = 25;  // m from the player to the boat's middle at most
     Squares& s;
-    float ahead, beside;  // half the outline, with some room
+    float ahead, beside, runIn;  // half the outline, with some room; how far it comes straight in
     std::vector<uint8_t> known = std::vector<uint8_t>(kSide * kSide);
     bool open(float px, float py) {
         const int cx = static_cast<int>(std::lround(px - s.x)) + kHalf, cy = static_cast<int>(std::lround(py - s.y)) + kHalf;
@@ -101,52 +101,129 @@ struct Berthing {
         return k == 1;
     }
     bool fits(const Point& p, float dx, float dy) {  // dx, dy: where the bow points; with the run-in behind it
-        for (float a = ahead; a > -ahead - kRunIn; a -= 1)
+        for (float a = ahead; a > -ahead - runIn; a -= 1)
             for (float b : {0.f, beside, -beside, beside / 2, -beside / 2})
                 if (!open(p.x + a * dx + b * dy, p.y + a * dy - b * dx)) return false;
         return true;
     }
 };
+
+// A way a boat can sail: only wide bends, as one that has to turn sharply overshoots and goes back and forth. Searched backwards from where it is to
+// lie, in steps, each straight on or a little to one side.
+struct Course {
+    static constexpr int kWays = 16, kHalf = static_cast<int>(kFurthest / 6) + 2, kSide = 2 * kHalf + 1;  // directions; squares of 6 m
+    static constexpr float kTurn = 6.28318531f / kWays;
+    struct State { float cost = 1e9f; int back = -1; Point at; };
+    Squares& s;
+    float length, width;
+    At seen;
+    float step = std::fmin(std::fmax(length * 1.1f, 9.f), 30.f);  // makes bends of 2.5 times that: 23 m for a small boat, 75 m for a yacht
+    std::vector<State> all = std::vector<State>(kSide * kSide * kWays);
+    std::vector<uint8_t> free = std::vector<uint8_t>(Squares::kSide * Squares::kSide);  // 0 not asked, 1 room for the beam, 2 not
+    int index(const Point& p, int way) const {  // way: where the bow points
+        const int cx = static_cast<int>(std::lround((p.x - s.x) / 6)) + kHalf, cy = static_cast<int>(std::lround((p.y - s.y) / 6)) + kHalf;
+        return cx < 0 || cy < 0 || cx >= kSide || cy >= kSide ? -1 : (cy * kSide + cx) * kWays + way;
+    }
+    int square(const Point& p) const {
+        const int cx = static_cast<int>(std::lround((p.x - s.x) / Squares::kSize)) + Squares::kHalf, cy = static_cast<int>(std::lround((p.y - s.y) / Squares::kSize)) + Squares::kHalf;
+        return cx < 0 || cy < 0 || cx >= Squares::kSide || cy >= Squares::kSide ? -1 : cy * Squares::kSide + cx;
+    }
+    bool room(const Point& p, bool leaving) {
+        const int c = square(p);
+        if (c < 0) return false;
+        if (leaving) return s.room(c, width / 2 + 1);  // still beside the quay
+        if (!free[c]) free[c] = s.room(c, std::max(4.5f, width / 2 + 2)) ? 1 : 2;
+        return free[c] == 1;
+    }
+    // From there backwards to where the boat can be made, or to where it is. The last state, or -1.
+    int search(const Point& from, int way, bool anyWay, Way& found) {
+        using Item = std::pair<float, int>;
+        std::priority_queue<Item, std::vector<Item>, std::greater<Item>> next;
+        for (int w = 0; w < kWays; w++)
+            if (const int i = index(from, w); (anyWay || w == way) && i >= 0 && all[i].cost > 1e8f) all[i] = {0, -1, from}, next.push({0.f, i});
+        const float hull = length / 2 + 2;
+        int near = -1;
+        while (!next.empty()) {
+            const auto [so, i] = next.top();
+            next.pop();
+            const State st = all[i];
+            if (so > st.cost) continue;
+            const int w = i % kWays, c = square(st.at);
+            const float away = std::hypot(st.at.x - s.x, st.at.y - s.y);
+            if (s.from) {
+                if (std::hypot(st.at.x - s.from->x, st.at.y - s.from->y) < 8 && std::cos(w * kTurn + s.from->heading) > .7f) return i;  // headings turn left, ways right
+            } else if (away >= kNearest + length / 2 && (away >= kHidden + length / 2 || near < 0) && c >= 0 && s.room(c, hull)) {
+                if (seen(s.self, st.at.x, st.at.y)) found.spot.inSight = true;
+                else if (away >= kHidden + length / 2) return i;
+                else near = i;
+            }
+            for (int turn : {0, -1, 1}) {
+                const int n = (w + turn + kWays) % kWays;
+                const float a = (w + turn * .5f) * kTurn, dx = std::sin(a), dy = std::cos(a);
+                const Point to{st.at.x - step * dx, st.at.y - step * dy};
+                const int k = index(to, n);
+                const float cost = so + step + (turn ? 4.f : 0.f);
+                if (k < 0 || cost >= all[k].cost || std::hypot(to.x - s.x, to.y - s.y) > kFurthest) continue;
+                bool clear = true;
+                for (float m = 1.5f; m <= step && clear; m += 1.5f) clear = room({st.at.x - m * dx, st.at.y - m * dy}, so < 2 * step);
+                if (clear) all[k] = {cost, i, to}, next.push({cost, k});
+            }
+        }
+        return near;
+    }
+    Way follow(int i, const Point* end) {
+        Way way;
+        way.alongside = end;
+        const Point p = all[i].at;
+        for (int k = all[i].back, before = i; k >= 0; before = k, k = all[k].back)  // the ends of straight stretches and each step of a bend
+            if (all[k].back < 0 || k % kWays != before % kWays || all[k].back % kWays != k % kWays)
+                if (way.count < Way::kMost - 1) way.at[way.count++] = all[k].at;
+        if (end || !way.count) way.at[way.count++] = end ? *end : p;
+        way.spot = {true, p.x, p.y, std::remainder(-(i % kWays) * kTurn, 6.28318531f), false};
+        return way;
+    }
+    Way find(const std::vector<int>& wide) {
+        Way way;
+        Berthing in{s, length * .55f + .6f, width / 2 + .7f + length * .03f, std::fmin(std::fmax(length * 1.5f, 15.f), 35.f)};
+        std::vector<Point> by;
+        for (float dy = -Berthing::kNear; dy <= Berthing::kNear; dy++)
+            for (float dx = -Berthing::kNear; dx <= Berthing::kNear; dx++)
+                if (const float d = std::hypot(dx, dy); d <= Berthing::kNear && d > width / 2 + 1) by.push_back({s.x + dx, s.y + dy});
+        std::stable_sort(by.begin(), by.end(), [&](const Point& a, const Point& b) { return std::hypot(a.x - s.x, a.y - s.y) < std::hypot(b.x - s.x, b.y - s.y); });
+        for (const Point& p : by) {
+            if (!in.open(p.x, p.y)) continue;
+            for (int w = 0; w < kWays; w++) {
+                const float dx = std::sin(w * kTurn), dy = std::cos(w * kTurn);
+                if (!in.fits(p, dx, dy)) continue;
+                if (const int i = search({p.x - dx * in.runIn, p.y - dy * in.runIn}, w, false, way); i >= 0) return follow(i, &p);
+            }
+        }
+        int tries = 0;
+        for (const int c : wide)
+            if (s.room(c, length / 2 + 2) && all[index(s.mid(c), 0)].cost > 1e8f && tries++ < 8)
+                if (const int i = search(s.mid(c), 0, true, way); i >= 0) return follow(i, nullptr);
+        return way;
+    }
+};
 }  // namespace
 
-Way wayOverWater(float x, float y, float length, At isWater, At isSolid, At seen, void* self, const Point* from, float width) {
+Way wayOverWater(float x, float y, float length, At isWater, At isSolid, At seen, void* self, const Spot* from, float width) {
     constexpr int kSide = Squares::kSide;
     constexpr float kBeam = 4.5f;  // room to each side on the way
     const float hull = length / 2 + 2;
     Squares s{x, y, isWater, isSolid, self, from};
-    struct Start { int cell; Point end; bool alongside; };
-    std::vector<Start> starts;
     std::vector<int> back(kSide * kSide, -1);
     std::vector<float> cost(kSide * kSide, 1e9f);
     std::vector<int> wide;
     for (int c = 0; c < kSide * kSide; c++)
         if (c % kSide % 2 == 0 && c / kSide % 2 == 0 && s.away(c) <= kReach) wide.push_back(c);  // every other square will do
     std::sort(wide.begin(), wide.end(), [&](int a, int b) { const float p = s.away(a), q = s.away(b); return p != q ? p < q : a < b; });
-    if (width > 0) {
-        Berthing in{s, length / 2 + 1, width / 2 + .9f};
-        std::vector<Point> by;
-        for (float dy = -Berthing::kNear; dy <= Berthing::kNear; dy++)
-            for (float dx = -Berthing::kNear; dx <= Berthing::kNear; dx++)
-                if (const float d = std::hypot(dx, dy); d <= Berthing::kNear && d > width / 2 + 1) by.push_back({x + dx, y + dy});
-        std::stable_sort(by.begin(), by.end(), [&](const Point& a, const Point& b) { return std::hypot(a.x - x, a.y - y) < std::hypot(b.x - x, b.y - y); });
-        for (const Point& p : by) {
-            if (starts.size() >= 12) break;  // the nearest dozen will do
-            if (!in.open(p.x, p.y)) continue;
-            for (int i = 0; i < 16; i++) {
-                const float a = 6.28318531f * i / 16, dx = std::sin(a), dy = std::cos(a);
-                if (!in.fits(p, dx, dy)) continue;
-                const int cx = static_cast<int>(std::lround((p.x - dx * Berthing::kRunIn - x) / Squares::kSize)) + Squares::kHalf;
-                const int cy = static_cast<int>(std::lround((p.y - dy * Berthing::kRunIn - y) / Squares::kSize)) + Squares::kHalf;
-                if (const int c = cy * kSide + cx; s.room(c, width / 2 + 1)) starts.push_back({c, p, true});
-            }
-        }
-    }
-    for (const int c : wide) starts.push_back({c, {}, false});
+    if (width > 0)
+        if (const Way way = Course{s, length, width, seen}.find(wide); way.spot.found) return way;
     Way way;
     int made = -1, near = -1;
-    Point end;
-    for (const auto& [start, stop, alongside] : starts) {
-        if (cost[start] < 1e9f || (!alongside && !s.room(start, hull))) continue;  // a pool with no way out: the next water that does not belong to it
+    for (const int start : wide) {
+        if (cost[start] < 1e9f || !s.room(start, hull)) continue;  // a pool with no way out: the next water that does not belong to it
         using Item = std::pair<float, int>;
         std::priority_queue<Item, std::vector<Item>, std::greater<Item>> next;
         cost[start] = 0, next.push({0.f, start});
@@ -174,17 +251,16 @@ Way wayOverWater(float x, float y, float length, At isWater, At isSolid, At seen
                 }
         }
         if (made < 0) made = near;
-        if (made >= 0) { way.alongside = alongside, end = stop; break; }
+        if (made >= 0) break;
     }
     if (made < 0) return way;
     std::vector<int> all;
     for (int c = made; c >= 0; c = back[c]) all.push_back(c);
-    for (size_t i = 0; i + 1 < all.size() && way.count < 23;) {  // only the corners
+    for (size_t i = 0; i + 1 < all.size() && way.count < Way::kMost;) {  // only the corners
         size_t k = all.size() - 1;
         while (k > i + 1 && !s.straight(all[i], all[k], kBeam)) k--;
         way.at[way.count++] = s.mid(all[i = k]);
     }
-    if (way.alongside) way.at[way.count++] = end;
     const Point p = s.mid(made), q = way.count ? way.at[0] : Point{x, y};
     if (!way.count) way.at[way.count++] = p;
     way.spot = {true, p.x, p.y, std::atan2(-(q.x - p.x), q.y - p.y), false};

@@ -32,12 +32,12 @@ constexpr float kNearest = 14, kHidden = 70, kFurthest = 160;  // m from the pla
 constexpr float kReach = 75;                                    // m from the player to where it stops, at most
 struct Spot { bool found = false; float x = 0, y = 0, heading = 0; bool inSight = false; };  // radians, bow along the way. inSight: not found, but in sight there is one
 struct Point { float x = 0, y = 0; };
-struct Way { Spot spot; bool alongside = false; int count = 0; Point at[24]; };  // where to steer to, one after the other; the last is where it stops
+struct Way { static constexpr int kMost = 40; Spot spot; bool alongside = false; int count = 0; Point at[kMost]; };  // where to steer to, one after the other; the last is where it stops
 using At = bool (*)(void* self, float x, float y);
 // The game says water for land as well where the sea would be under it, so isWater alone won't do: isSolid is asked too, and only for squares
-// the search comes to, as it takes the game longer. width: the boat comes alongside, as near to the player as its outline fits, by a straight run-in;
+// the search comes to, as it takes the game longer. width: the boat comes alongside, as near to the player as its outline fits, by wide bends and a straight run-in;
 // 0: only up to where it could turn round, which is asked quicker. from: the boat is there already, and only the way is asked for.
-Way wayOverWater(float x, float y, float length, At isWater, At isSolid, At seen, void* self, const Point* from = nullptr, float width = 0);
+Way wayOverWater(float x, float y, float length, At isWater, At isSolid, At seen, void* self, const Spot* from = nullptr, float width = 0);
 
 // The game's table of which items are unlocked: rows of 16 bytes {key, unused, where the flag is}, room a power of two, each key at its own
 // place or the next free one after it. Where the key is, or where it would go; -1 when the table is nothing like that or too full to add to.

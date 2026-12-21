@@ -204,7 +204,7 @@ int loads() { return g_loads; }
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_enter(place, kind, who, area); }
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_leave(place, kind, who, area); }
 
-boats::Way waterByPlayer(float length, const boats::Point* from, float width) {
+boats::Way waterByPlayer(float length, const boats::Spot* from, float width) {
     const Now p = now();
     struct Around { float z, height, radius; boats::Eye eye; } around{p.z, 0, length / 2 + 4, {}};
     AcquireSRWLockShared(&g_lock);

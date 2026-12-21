@@ -98,12 +98,19 @@ void say(const Handle& to, std::initializer_list<const char*> lines) {
 // The game's drivers know no way over the water: they keep off the shore by swerving, overshoot, and go back and forth. So she gets our way, corner
 // by corner, and the order for boats without the game's own shore, map and road rules (stop at the end, rather forward than back): straight there.
 void drive() {
-    const boats::Point& to = g_way.at[g_leg];
-    host::native(0xED8319C0EA379FECull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, 0, 0, 0, 0, two(to.x, to.y), bits(0), 4, bits(g_way.alongside && g_leg + 1 == g_way.count ? 6.0f : 12.0f), 786603, bits(1.0f), 1 | 8 | 32 | 64});  // TASK_BOAT_MISSION: go there
+    boats::Point to = g_way.at[g_leg];
+    const calls::Vec b = calls::position(g_boat);
+    const float speed = g_leg + 1 == g_way.count && g_way.alongside ? (g_length > 14 ? 4.f : 6.f) : g_leg && std::hypot(to.x - b.x, to.y - b.y) < g_length + 12 ? 8.f : 12.f;  // slower in the bends
+    if (g_leg && g_leg + 1 == g_way.count && g_way.alongside && g_length > 10) {  // a long one stops when its bow is there: so the place is put further on
+        const boats::Point& a = g_way.at[g_leg - 1];
+        const float d = std::hypot(to.x - a.x, to.y - a.y), on = g_length / 2 - 3;
+        if (d > 1) to = {to.x + (to.x - a.x) / d * on, to.y + (to.y - a.y) / d * on};
+    }
+    host::native(0xED8319C0EA379FECull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, 0, 0, 0, 0, two(to.x, to.y), bits(0), 4, bits(speed), 786603, bits(1.0f), 1 | 8 | 32 | 64});  // TASK_BOAT_MISSION: go there
 }
 void newWay(const calls::Vec& p, const calls::Vec& b) {  // the player has walked on
     g_for = {p.x, p.y};
-    const boats::Point from{b.x, b.y};
+    const boats::Spot from{true, b.x, b.y, heading(g_boat)};
     if (const boats::Way w = hooks::waterByPlayer(g_length, &from, g_width); w.spot.found) g_way = w, g_leg = 0, drive();
 }
 
@@ -224,7 +231,7 @@ void frame(const Handle& ped) {
             if (std::hypot(p.x - g_for.x, p.y - g_for.y) > 15) newWay(p, b);
         }
         const float left = std::hypot(g_way.at[g_leg].x - b.x, g_way.at[g_leg].y - b.y);
-        if (left < 12 && g_leg + 1 < g_way.count && !g_there) g_leg++, drive();
+        if (left < (g_length > 14 ? 15.f : 11.f) && g_leg + 1 < g_way.count && !g_there) g_leg++, drive();
         const bool there = left < (g_way.alongside ? 2.5f : 5.f) && g_leg + 1 == g_way.count;
         if (calls::speed(g_boat) > 1 || t < 5000) g_still = t;
         const float d = std::hypot(b.x - p.x, b.y - p.y);

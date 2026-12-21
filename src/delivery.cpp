@@ -57,6 +57,7 @@ void say() {
     const boats::Refuse why = g_said.exchange(boats::Refuse::no);
     if (why == boats::Refuse::no) return;
     const char* t = why == boats::Refuse::water ? "Boats are only delivered near open water."
+                  : why == boats::Refuse::view  ? "You can see all the water nearby. Look the other way, then order the boat."
                   : why == boats::Refuse::berth ? "There is no free berth for the boat you use now."
                                                 : "There is no free space for the car you use now.";
     host::subtitle(t);

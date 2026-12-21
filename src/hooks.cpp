@@ -24,6 +24,7 @@ using rows::copy;
 uint8_t* g_base;
 SRWLOCK g_lock = SRWLOCK_INIT;
 Now g_now;
+boats::Eye g_eye;
 std::atomic<int> g_loads{0};
 
 Now now() {
@@ -193,6 +194,11 @@ void tell(const Now& n) {
     g_now = n;
     ReleaseSRWLockExclusive(&g_lock);
 }
+void eye(const boats::Eye& e) {
+    AcquireSRWLockExclusive(&g_lock);
+    g_eye = e;
+    ReleaseSRWLockExclusive(&g_lock);
+}
 void ownBoats(const uint64_t* models, int count) {
     for (int i = 0; i < kModels; i++) g_models[i] = i < count ? models[i] : 0;
 }
@@ -209,10 +215,14 @@ void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_leave
 
 boats::Spot waterByPlayer(float length) {
     const Now p = now();
-    struct Around { float z, height; } around{p.z, 0};
+    struct Around { float z, height, radius; boats::Eye eye; } around{p.z, 0, length / 2 + 4, {}};
+    AcquireSRWLockShared(&g_lock);
+    around.eye = g_eye;
+    ReleaseSRWLockShared(&g_lock);
     return boats::onWater(p.x, p.y, length,
         [](void* self, float x, float y) { auto* a = static_cast<Around*>(self); return waterAt(x, y, a->z, a->height); },
-        [](void* self, float x, float y) { return solidAt(x, y, static_cast<Around*>(self)->height); }, &around);
+        [](void* self, float x, float y) { return solidAt(x, y, static_cast<Around*>(self)->height); },
+        [](void* self, float x, float y) { const auto* a = static_cast<Around*>(self); return boats::inView(a->eye, x, y, a->radius); }, &around);
 }
 
 // The game's own search for a space, asked ahead: whether the car in use would find one.
@@ -226,7 +236,12 @@ boats::Refuse refusal(bool boat) {
     static owned::List all;
     const Now p = now();
     boats::Order o;
-    o.boat = boat, o.water = !boat || waterByPlayer(16).found;
+    o.boat = boat, o.water = !boat;
+    if (boat) {
+        const boats::Spot s = waterByPlayer(16);
+        o.water = s.found, o.inSight = s.inSight;
+        if (s.found) g_spot = s;  // for when the player looks at all the water by the time it comes
+    }
     if (owned::read(g_base, all))
         if (const owned::Vehicle* v = all.inUse(owned::whoOf(p.inventory))) o.inUse = true, o.boatInUse = v->boat;
     o.berth = p.berth, o.space = o.inUse && !o.boatInUse && boat && roomForCar(p);

@@ -21,13 +21,27 @@ const Kind* byModel(uint32_t model) {
 }
 
 Refuse refuse(const Order& o) {
-    if (o.boat && !o.water) return Refuse::water;
+    if (o.boat && !o.water) return o.inSight ? Refuse::view : Refuse::water;
     if (!o.inUse || o.boatInUse == o.boat) return Refuse::no;
     if (o.boatInUse) return o.berth ? Refuse::no : Refuse::berth;
     return o.space ? Refuse::no : Refuse::space;
 }
 
-Spot onWater(float x, float y, float length, At isWater, At isSolid, void* self) {
+bool inView(const Eye& e, float x, float y, float radius) {
+    const float dx = x - e.x, dy = y - e.y, away = std::sqrt(dx * dx + dy * dy + e.above * e.above);
+    if (away < radius + 3) return true;
+    const float ahead = (std::cos(e.pitch) * (dy * std::cos(e.yaw) - dx * std::sin(e.yaw)) - std::sin(e.pitch) * e.above) / away;
+    const float off = std::acos(std::fmax(-1.f, std::fmin(1.f, ahead)));
+    return off - std::asin(radius / away) < e.half;
+}
+
+float halfWidth(float fov) {
+    if (fov > 3.2f) fov *= .0174532925f;
+    if (!(fov > .05f && fov < 2.6f)) return 1.2f;
+    return std::atan(std::tan(fov / 2) * 2.4f) + .12f;
+}
+
+Spot onWater(float x, float y, float length, At isWater, At isSolid, At seen, void* self) {
     constexpr float kTurn = 6.28318531f;
     constexpr int kWays = 24, kAround = 8;
     const float hull = length / 2 + 2;
@@ -39,14 +53,22 @@ Spot onWater(float x, float y, float length, At isWater, At isSolid, void* self)
                 if (ask(self, cx + r * std::sin(kTurn * i / kAround), cy + r * std::cos(kTurn * i / kAround)) != want) return false;
         return true;
     };
-    for (float away = kNearest + length / 2; away <= kFurthest; away += 4)
-        for (int i = 0; i < kWays; i++) {
-            const float a = kTurn * i / kWays, cx = x + away * std::sin(a), cy = y + away * std::cos(a);
-            if (!all(cx, cy, isWater, true) || !all(cx, cy, isSolid, false)) continue;
-            // a runs to the right from north and the game's headings to the left; a quarter turn puts the boat's side to the player.
-            return {true, cx, cy, std::remainder(kTurn / 4 - a, kTurn)};
-        }
-    return {};
+    bool inSight = false;
+    const float ranges[2][2] = {{kHidden + length / 2, kFurthest}, {kNearest + length / 2, kHidden + length / 2 - 1}};
+    for (const auto& range : ranges)
+        for (float away = range[0]; away <= range[1]; away += 4)
+            for (int i = 0; i < kWays; i++) {
+                const float a = kTurn * i / kWays, cx = x + away * std::sin(a), cy = y + away * std::cos(a);
+                const bool looked = seen(self, cx, cy);
+                if (looked && inSight) continue;
+                if (!all(cx, cy, isWater, true) || !all(cx, cy, isSolid, false)) continue;
+                if (looked) { inSight = true; continue; }
+                // a runs to the right from north and the game's headings to the left; a quarter turn puts the boat's side to the player.
+                return {true, cx, cy, std::remainder(kTurn / 4 - a, kTurn)};
+            }
+    Spot none;
+    none.inSight = inSight;
+    return none;
 }
 
 FlagRow flagRow(const uint8_t* rows, uint32_t room, uint32_t count, uint32_t key) {

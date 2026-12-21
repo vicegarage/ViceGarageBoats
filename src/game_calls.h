@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "boat_rules.h"
 #include "host.h"
 
 namespace calls {
@@ -32,6 +33,18 @@ inline float speed(const Handle& h) { const uint32_t u = static_cast<uint32_t>(h
 inline bool frozen(const Handle& h) { return host::native(0xA848BFF0F7C2B682ull, {h.a, h.b}) & 0xFF; }
 inline uint32_t inventoryOf(const Handle& ped) { return static_cast<uint32_t>(host::native(0x5C09919CEC2DCB5Dull, {ped.a, ped.b})); }
 inline int ownedCount(uint32_t inventory, uint32_t item) { return static_cast<int>(host::native(0x0368842118780FA2ull, {s32(inventory), item, 1})); }
+// GET_FINAL_RENDERED_CAM_COORD, _ROT and _FOV: what is on the screen, whoever's camera it is.
+inline boats::Eye eye() {
+    uint64_t z = 0, yaw = 0;
+    const uint64_t at = host::native(0x13D4BE90ACAD1FDAull, {}, &z), rot = host::native(0x7A22D9359FD97A42ull, {2}, &yaw);
+    const uint32_t fov = static_cast<uint32_t>(host::native(0xE1AF7095FB508868ull, {}));
+    float f;
+    boats::Eye e;
+    memcpy(&e.x, &at, 4), memcpy(&e.y, reinterpret_cast<const char*>(&at) + 4, 4), memcpy(&e.pitch, &rot, 4), memcpy(&e.yaw, &yaw, 4), memcpy(&f, &fov, 4);
+    memcpy(&e.above, &z, 4);  // the sea is at about 0
+    e.half = boats::halfWidth(f);
+    return e;
+}
 constexpr uint32_t kOwnerA = 0xC0000002, kOwnerB = 0xC0000003;  // what the two characters own
 
 }  // namespace calls

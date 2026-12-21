@@ -20,6 +20,7 @@ struct Now {
     bool berth = false;  // a free one in the player's marinas
 };
 void tell(const Now&);
+void eye(const boats::Eye&);  // the camera, every frame
 void ownBoats(const uint64_t* models, int count);  // the models of the registered boats
 bool isOwn(uint64_t a, uint64_t b);  // whether the game made that vehicle (its handle) as one of the registered boats
 int loads();  // goes up each time the game reads its places anew or frees them: another save
@@ -31,7 +32,7 @@ void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 
 
-// The nearest water for a boat of that length by the player. Script threads only.
+// Water for a boat of that length by the player, where the player does not look. Script threads only.
 boats::Spot waterByPlayer(float length);
 bool ownBoat(uint64_t model);  // whether the player has registered one of that kind
 // Whether ordering a vehicle can work, and if not, why. Script threads only.

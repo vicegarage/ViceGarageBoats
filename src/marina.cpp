@@ -274,7 +274,7 @@ void script() {
         }
         const calls::Handle ped = calls::player();
         const bool playing = calls::exists(ped) && tables::placesIn();
-        if (playing) at.letGo(ped);
+        if (playing) at.letGo(ped), hooks::eye(calls::eye());
         if (now < look) continue;
         look = now + 250;
         if (playing) {

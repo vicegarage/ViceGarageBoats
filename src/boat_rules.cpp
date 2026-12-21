@@ -82,15 +82,4 @@ FlagRow flagRow(const uint8_t* rows, uint32_t room, uint32_t count, uint32_t key
     return {};
 }
 
-Dock atDock(const AtDock& d) {
-    if (d.metres > kDockRadius || d.speed > kDockSpeed) return Dock::wait;
-    if (!d.boat) return Dock::notBoat;
-    if (d.mine) return Dock::mine;
-    if (!d.keeps) return Dock::kind;
-    if (!d.marinas) return Dock::marina;
-    if (d.berths < (d.inUse && d.boatInUse ? 2 : 1)) return Dock::berth;
-    if (d.inUse && !d.boatInUse && d.loose >= kLoose) return Dock::room;
-    return Dock::yes;
-}
-
 }  // namespace boats

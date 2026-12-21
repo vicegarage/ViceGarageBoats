@@ -42,6 +42,13 @@ template <class F> void walk(uint8_t* base, uint8_t* p, int depth, int& left, F&
         walk(base, child, depth + 1, left, each);
     }
 }
+// Some of an inventory's fields are plain numbers. This read fails without a fault, which the runtime would write to its log even when caught.
+// Not VirtualQuery: that goes through all of a region's pages, and the game's regions are huge.
+bool readable(const void* p) {
+    uint64_t v;
+    SIZE_T got = 0;
+    return p && ReadProcessMemory(GetCurrentProcess(), p, &v, sizeof(v), &got) && got == sizeof(v);
+}
 template <class F> bool inventories(uint8_t* base, F&& each) {
     uint8_t *all = nullptr, *table = nullptr;
     uint32_t room = 0;
@@ -59,7 +66,7 @@ template <class F> bool inventories(uint8_t* base, F&& each) {
             int left = 20000;
             for (int o = 0x10; o < 0x148; o += 8) {
                 uint8_t* p = nullptr;
-                if (copy(&p, inventory + o, 8)) walk(base, p, 0, left, [&](uint8_t* at, const Item& i, uint32_t what) { return each(key, at, i, what); });
+                if (copy(&p, inventory + o, 8) && readable(p)) walk(base, p, 0, left, [&](uint8_t* at, const Item& i, uint32_t what) { return each(key, at, i, what); });
             }
         }
     }

@@ -23,6 +23,7 @@
 #include "rows.h"
 #include "sale.h"
 #include "settings.h"
+#include "shop.h"
 #include "tables.h"
 #include "where.h"
 
@@ -235,11 +236,13 @@ bool start() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&keepRows), &h)) return false;
     g_keeper = CreateThread(nullptr, 0, keepRows, h, 0, nullptr);
     if (!g_keeper) FreeLibrary(h);
+    if (g_keeper) shop::start();
     return g_keeper != nullptr;
 }
 
 void stop() {
     g_stop = true;
+    shop::stop();
     if (!g_keeper) return;
     WaitForSingleObject(g_keeper, 2000);
     CloseHandle(g_keeper);
@@ -270,11 +273,12 @@ void script() {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), fuel::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), fuel::saveLoaded();
         }
         const calls::Handle ped = calls::player();
         const bool playing = calls::exists(ped) && tables::placesIn();
         if (playing) at.letGo(ped), hooks::eye(calls::eye());
+        if (playing && gate.settled()) shop::frame(g_base, ped, owned);  // not before it is certain what the player owns
         if (now < look) continue;
         look = now + 250;
         if (playing) {
@@ -296,8 +300,7 @@ void script() {
         }
         tellOwnBoats();
         if (sure) dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned);
-        if (sure) dock::look(g_base, ped, calls::position(ped), owned);  // not before it is certain what the player owns
-        fuel::look(g_base, ped, calls::position(ped));  // after the dock, which may take money
+        fuel::look(g_base, ped, calls::position(ped));
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu
                 if (!owned[g]) game::logf("%s given: %s", kAll[g].name, gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");

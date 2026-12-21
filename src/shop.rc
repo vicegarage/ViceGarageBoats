@@ -1,0 +1,3 @@
+// The boat shops' menu (shop.h): its script, and its digits and signs, which shop.cpp writes into VISE's scripts folder.
+201 RCDATA "shop.luau"
+202 RCDATA "shop_art.png"

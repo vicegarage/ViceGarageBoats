@@ -20,19 +20,6 @@ struct Order {
 };
 Refuse refuse(const Order&);
 
-// At a dock: whether the boat the player is in gets registered, or what is in the way.
-enum class Dock { yes, wait, notBoat, kind, mine, marina, berth, room };
-struct AtDock {
-    float metres = 1e9f, speed = 0;  // from the middle of the dock; m/s
-    bool boat = false, keeps = false, mine = false;  // what the player is in: a boat, one that may be kept, registered already
-    int marinas = 0, berths = 0;                     // owned ones, and free berths in those
-    bool inUse = false, boatInUse = false;           // there is a vehicle in use, and whether that is a boat: it has to go somewhere first
-    int loose = 0;                                   // cars without a garage
-};
-constexpr float kDockRadius = 9, kDockSpeed = 2.5f;
-constexpr int kLoose = 20;  // what the game has room for
-Dock atDock(const AtDock&);
-
 // The camera: where it is, its yaw and pitch as the game has them (radians; yaw 0 north, turning left), half the picture's width,
 // and how far it is above the water.
 struct Eye { float x = 0, y = 0, yaw = 0, pitch = 0, half = 0, above = 0; };

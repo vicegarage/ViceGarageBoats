@@ -1,4 +1,5 @@
 #include "hoes.h"
+#include "moor.h"
 
 #include <windows.h>
 
@@ -87,7 +88,7 @@ void start() {
     if (const vise_status_t s = a->subscribe_event(a->ctx, view(kDo), heard, nullptr, &g_sub); s != VISE_OK) game::logf("Boat Hoes: no events: %s", vise_status_name(s));
 }
 void stop() {
-    bring::stop();
+    bring::stop(), moor::stop();
     const vise_host_api_v1* a = host::api();
     if (a && a->unsubscribe_event && (g_sub.id || g_sub.generation)) a->unsubscribe_event(a->ctx, g_sub), g_sub = {};
     g_file.remove();

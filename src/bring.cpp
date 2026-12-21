@@ -220,6 +220,7 @@ void frame(const Handle& ped) {
         Handle v;
         bool dressed = false;
         if (!g_made && !g_byModel) {
+            if (made::busy()) return;  // a boat being put in its berth: a few frames
             const calls::Vec at{g_spot.x, g_spot.y, .5f};
             g_made = made::start(g_look, at, g_spot.heading), g_byModel = !g_made;
         }

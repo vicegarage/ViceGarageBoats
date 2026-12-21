@@ -14,6 +14,7 @@ void leaving(const calls::Handle& ped);  // right before the game hears that the
 void left();  // every frame
 void keepCar(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
 void oneOfEach(const calls::Handle& in);  // in: what the player sits in
+uint32_t outLook();  // the look of the boat that is out, 0: none
 void out(uint32_t look);  // that boat is the one that is out now: ordered
 void sendBack(const calls::Handle& ped, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second: only one is out, the others go back to their berths
 void pulseIcon();  // the boat is made for a delivery: the icon pulses for a while and shows from afar, as a delivered car's does

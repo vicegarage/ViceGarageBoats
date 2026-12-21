@@ -1,4 +1,5 @@
 #include "marina.h"
+#include "moor.h"
 
 #include <windows.h>
 
@@ -261,12 +262,12 @@ void script() {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded();
         }
         const calls::Handle ped = calls::player();
         const bool playing = calls::exists(ped) && tables::placesIn();
         if (playing) at.letGo(ped), dock::left(), dock::keepIcon(), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
-        if (playing && gate.settled()) shop::frame(g_base, ped, owned);  // not before it is certain what the player owns
+        if (playing && gate.settled()) shop::frame(g_base, ped, owned), moor::frame(g_base, ped, owned);  // not before it is certain what the player owns
         if (now < look) continue;
         look = now + 250;
         if (playing) {

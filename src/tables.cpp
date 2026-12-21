@@ -98,7 +98,11 @@ bool pointsOf(uint8_t* row, const Marina& m) {
     float was[3];
     memcpy(was, spot + 0x10, sizeof(was));
     int n = 0;
+#ifndef VGB_BERTH_POINTS  // no parking points for the berths (the user, 2026-12-21): the game counts no spots in a marina and puts no boat out; moor.cpp does
+    for (int i = 0; i < 0; i++) {
+#else
     for (int i = 0; i < m.count; i++) {
+#endif
         uint8_t* p = points + 0x40 * n++;
         memcpy(p, spot, 0x40);
         at<uint32_t>(p) = marinas::berthName(marinas::slotOf(m, i));

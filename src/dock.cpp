@@ -202,6 +202,7 @@ void takeAway(const calls::Handle& boat) {
 // As with the cars of the delivery app: the boat that was ordered, registered or got into last is out, any other is back in its berth. The
 // berth is still its own, so it only has to go, and the game puts it there when the player comes to the marina.
 void out(uint32_t look) { g_out = look; }
+uint32_t outLook() { return g_out; }
 void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
     const calls::Handle in = calls::vehicleOf(ped);
     const uint32_t sitsIn = in ? hooks::lookOf(in.a, in.b) : 0;

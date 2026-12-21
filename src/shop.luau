@@ -144,6 +144,19 @@ local function money(row: any)
     sign("bank", right(1247.3), u(29.8), u(11.5), if dim then alpha(LILAC, 0.55) else LILAC)
 end
 
+-- The game's own speedboat, from the set its map icons and its car icon in the pay and spray come from; ours where the game has none.
+local BLIPS, SPEEDBOAT = "0x6D1CC0F2D54799BB", "blip_boat_hire" -- vise-validate: ignore; the key of a texture set
+local function boatIcon(x: number, y: number, side: number, c: any)
+    local g = vise and (vise :: any).gameui
+    local ok, there = false, nil
+    if type(g) == "table" and type(g.texture_set) == "function" then ok, there = pcall(g.texture_set, BLIPS) end
+    if ok and there == true then
+        Draw.image({ key = BLIPS, name = SPEEDBOAT }, x - side / 2, y - side / 2, side, side, c)
+    else
+        sign("boat", x, y, side, c)
+    end
+end
+
 local function marks(kind: string, x: number, y: number, on: boolean, off: boolean)
     if kind == "check" then
         Draw.shape("circle", x - u(11), y - u(11), u(22), u(22), INK)
@@ -152,7 +165,7 @@ local function marks(kind: string, x: number, y: number, on: boolean, off: boole
     elseif kind == "lock" then
         Draw.icon("lock", x - u(11), y - u(11), u(22), u(22), if on then { 40, 40, 48, 1 } else { 249, 249, 249, 0.75 })
     elseif kind == "boat" then
-        sign("boat", x, y, u(23), { 30, 246, 214, if off then 0.5 else 1 })
+        boatIcon(x, y, u(23), { 30, 246, 214, if off then 0.5 else 1 })
     end
 end
 

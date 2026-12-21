@@ -101,7 +101,8 @@ const boats::Kind* sameModel(const boats::Kind& k) {
     return nullptr;
 }
 
-calls::Handle g_mine;  // registered last
+calls::Handle g_mine[64];  // registered since the save was loaded; the game itself only tells of the boats it brings
+int g_nextMine = 0;
 
 }  // namespace
 
@@ -117,8 +118,16 @@ const boats::Kind* kindOf(const calls::Handle& v) {
     return found;
 }
 bool isBoat(const calls::Handle& v) { return kindOf(v) != nullptr; }
-bool isMine(const calls::Handle& v) { return v && (v == g_mine || hooks::isOwn(v.a, v.b)); }
-void saveLoaded() { g_mine = {}; }
+bool isMine(const calls::Handle& v) {
+    if (!v) return false;
+    for (const calls::Handle& m : g_mine)
+        if (v == m) return true;
+    return hooks::isOwn(v.a, v.b);
+}
+void saveLoaded() {
+    for (calls::Handle& m : g_mine) m = {};
+    g_nextMine = 0;
+}
 
 // A boat that is not in use belongs in a marina. When the game finds no place for the vehicle in use it gives it the ordered one's, and that
 // can be a car's garage, or none at all. Such a boat gets a berth; while there is none it stays as it is.
@@ -149,7 +158,7 @@ bool enroll(uint8_t* base, const calls::Handle& boat, uint32_t inventory, const 
     bool done = into(base, boat, *kind, inventory, price, fee, owned);
     if (!done)
         if (const boats::Kind* other = sameModel(*kind); other && (done = into(base, boat, *other, inventory, price, fee, owned))) game::logf("registered as %08X instead", other->item);
-    if (done) g_mine = boat;
+    if (done) g_mine[g_nextMine++ % 64] = boat;
     return done;
 }
 

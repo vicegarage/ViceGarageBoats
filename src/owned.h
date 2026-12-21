@@ -10,6 +10,7 @@ struct Vehicle {
     uint32_t slot, garage, look, inUseBy, state;
     uint32_t inventory;
     bool boat;
+    bool empty() const { return !look && !state && !garage; }  // a leftover without a look, a state or a place: no vehicle can be made of it
     bool inUse() const { return (state & 0x800) != 0; }  // the one a character drives, not stored anywhere
 };
 constexpr uint32_t kInUse = 0x9D966C16, kNoGarage = 0xD74179C5;  // what holds the vehicles in use, and those that have no garage

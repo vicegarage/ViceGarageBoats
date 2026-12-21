@@ -37,6 +37,7 @@ local SHOWN = 8  -- rows at once
 local state: any = nil    -- what the plugin sent
 local menu: any = nil     -- the open screen
 local tab, at, first = 1, { 1, 1 }, { 1, 1 }
+local page = 1            -- of the card at the lower right: the name, the bars, the facts
 
 local function send(what: string, more: any?)
     local m: any = more or {}
@@ -215,17 +216,61 @@ local function detail(r: any)
     words(status, u(x), 683.5, 12.1, "plain", { 249, 249, 249, 0.92 })
 end
 
-local function corner(r: any)
-    local cams = tonumber(state.cams) or 1
-    for i = 1, cams do
-        local big = i == state.cam
-        local s = if big then 9 else 6.5
-        Draw.shape("circle", right(1223 - (cams - i) * 13.3) - u(s / 2), u(598.5 - s / 2), u(s), u(s), if big then WHITE else { 249, 249, 249, 0.6 })
+-- The card of the boat. C leafs through its pages, as in the game's own shop; a page without anything on it is left out.
+local PANEL, GLASS = { 31, 31, 42, 0.97 }, { 52, 50, 50, 0.9 }
+local function pages(): any
+    local all = { "name" }
+    if #(state.bars or {}) > 0 then table.insert(all, "bars") end
+    if #(state.facts or {}) > 0 then table.insert(all, "facts") end
+    return all
+end
+local function card()
+    local all = pages()
+    page = math.clamp(page, 1, #all)
+    local kind = all[page]
+    local n = if kind == "bars" then #state.bars else #(state.facts or {})
+    local top = if kind == "bars" then 661.5 - 31 - n * 40.8 - 9 - 48 elseif kind == "facts" then 661.5 - n * 32 - 7 - 48 else 613.5
+    local left, wide = right(980), u(278.5)
+    if #all > 1 then
+        for i = 1, #all do
+            local s = if i == page then 9 else 6.5
+            Draw.shape("circle", right(1223 - (#all - i) * 13.3) - u(s / 2), u(top - 15 - s / 2), u(s), u(s), if i == page then WHITE else { 249, 249, 249, 0.6 })
+        end
+        key("extra", right(1238), top - 25.5)
     end
-    if cams > 1 then key("extra", right(1238), 588) end
-    Draw.rect(right(980), u(613.5), u(278.5), u(48), { 31, 31, 42, 0.97 })
-    words(string.upper(tostring(state.make or "")), right(989), 623, 11, "condensed", { 249, 249, 249, 0.6 })
-    words(string.upper(tostring(state.model or "")), right(989), 642, 11.5, "condensed", WHITE)
+    Draw.rect(left, u(top), wide, u(48), PANEL)
+    words(string.upper(tostring(state.make or "")), right(989), top + 9.5, 11, "condensed", { 249, 249, 249, 0.6 })
+    words(string.upper(tostring(state.model or "")), right(989), top + 28.5, 11.5, "condensed", WHITE)
+    local y = top + 48
+    if kind == "bars" then
+        Draw.rect(left, u(y), wide, u(n * 40.8 + 9), GLASS)
+        for i, b in ipairs(state.bars) do
+            local v = math.clamp((tonumber(b.value) or 0) / 100, 0, 1)
+            local line = y + 14.5 + (i - 1) * 40.8
+            words(string.upper(tostring(b.name)), right(988), line, 11.5, "condensed", WHITE)
+            Draw.rect(right(1225.5), u(line - 4), u(23.5), u(20), PANEL)
+            words(string.format("%.1f", v * 10), right(1247), line, 11.5, "condensed", WHITE, "right")
+            Draw.rect(right(988), u(line + 16), u(261), u(7), { 249, 249, 249, 0.35 })
+            Draw.rect(right(988), u(line + 16), u(261) * v, u(7), WHITE)
+            Draw.rect(right(988) + u(261) * v - u(1), u(line + 13.5), u(2), u(12), WHITE)
+        end
+        y += n * 40.8 + 9
+        Draw.rect(left, u(y), wide, u(31), PANEL)
+        words("RATING", right(988), y + 9.5, 11.5, "condensed", WHITE)
+        words(tostring(math.floor(tonumber(state.rating) or 0)), right(1247), y + 9.5, 11.5, "condensed", WHITE, "right")
+    elseif kind == "facts" then
+        Draw.rect(left, u(y), wide, u(n * 32 + 7), GLASS)
+        for i, f in ipairs(state.facts) do
+            local line = y + 18 + (i - 1) * 32
+            words(string.upper(tostring(f.name)), right(988), line, 11.5, "condensed", WHITE)
+            words(string.upper(tostring(f.text)), right(1247), line, 11.5, "condensed", WHITE, "right")
+            if i < n then Draw.rect(right(988), u(line + 21.5), u(261), u(1), { 249, 249, 249, 0.25 }) end
+        end
+    end
+end
+
+local function corner(r: any)
+    card()
     local x = right(1238)
     key("back", right(1234), 681.5, false, true)
     x = right(1226)
@@ -251,7 +296,7 @@ function screen.update(_self: any, _dt: number): boolean
     if Input.pressed("up") and n > 0 then at[tab] = (at[tab] - 2) % n + 1 end
     if Input.pressed("down") and n > 0 then at[tab] = at[tab] % n + 1 end
     if Input.pressed("tab_left") or Input.pressed("tab_right") then tab = 3 - tab end
-    if Input.pressed("extra") then send("camera") end
+    if Input.pressed("extra") then page = page % #pages() + 1 end
     if Input.pressed("back") then send("exit") return true end
     local r = rowsNow()[at[tab]]
     if Input.pressed("accept") and r and not r.off and tostring(r.act or "") ~= "" then
@@ -288,7 +333,7 @@ ev.on("vicegarage.boatshop.state", function(p: any)
     if p.open ~= true then return close() end
     state = p
     if not menu then
-        tab, at, first = 1, { 1, 1 }, { 1, 1 }
+        tab, at, first, page = 1, { 1, 1 }, { 1, 1 }, 1
         menu = screen
         UI.focus(menu)
     end

@@ -8,14 +8,14 @@ namespace shops {
 struct Shop {
     const char* name;
     float x, y, heading;  // where the boat lies: degrees, 0 north, turning left
-    float cams[3];        // where the cameras stand: degrees from the bow, turning left
+    float cam;            // where the camera stands: degrees from the bow, turning left
 };
 // Measured in the game with a boat of 9 m in each.
 inline constexpr Shop kAll[] = {
-    {"Boat 'n' Spray - Lift", -6347, -6285, 290, {35, -35, 150}},
-    {"Boat 'n' Spray - Slipway", 738, -1746, 0, {35, -35, 150}},
-    {"Boat 'n' Spray - North Slipway", -1155, 7663, 330, {35, -35, 150}},
-    {"Boat 'n' Spray - Piers", -6637, 3056, 45, {35, -35, 150}},
+    {"Boat 'n' Spray - Lift", -6347, -6285, 290, 35},
+    {"Boat 'n' Spray - Slipway", 738, -1746, 0, 35},
+    {"Boat 'n' Spray - North Slipway", -1155, 7663, 330, 35},
+    {"Boat 'n' Spray - Piers", -6637, 3056, 45, 35},
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
 constexpr float kRadius = 9, kSpeed = 2.5f, kGone = 25;  // m, m/s, m

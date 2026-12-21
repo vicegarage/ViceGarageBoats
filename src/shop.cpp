@@ -135,7 +135,7 @@ void nameOf(uint32_t item, char* to, size_t cap, const char* none = "Boat") {
 }
 
 struct Open {
-    int shop = -1, cam = 0, handle = 0;
+    int shop = -1, handle = 0;
     Handle boat;
     float length = 9;
 };
@@ -152,7 +152,7 @@ void noCamera() {
 }
 void camera() {
     const shops::Shop& s = shops::kAll[g_open.shop];
-    const float a = (s.heading + s.cams[g_open.cam]) * kDegree, d = g_open.length * .95f + 4;
+    const float a = (s.heading + s.cam) * kDegree, d = g_open.length * .95f + 4;
     const float ux = -std::sin(a), uy = std::cos(a), z = 1.4f + g_open.length * .16f;
     const float x = s.x + ux * d, y = s.y + uy * d;
     // It looks past the boat on the left, so that the boat is to the right of the menu. Seen from the camera, left is (uy, -ux).
@@ -187,7 +187,13 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
     if (kind) nameOf(kind->item, s.model, sizeof(s.model));
     const uint64_t model = host::native(0x6DEF2C9A2589560Cull, {g_open.boat.a, g_open.boat.b});
     if (const uint32_t maker = model ? static_cast<uint32_t>(host::native(0xC25D404CF77FA2CDull, {model})) : 0) nameOf(maker, s.make, sizeof(s.make), "");  // _GET_VEHICLE_MAKE_NAME_HASH_FROM_MODEL
-    s.cam = g_open.cam + 1, s.cams = 3, s.services = 4;
+    s.services = 4;
+    const auto fact = [&s](const char* name, const char* text) { set(s.fact[s.facts].name, name), set(s.fact[s.facts].text, text), s.facts++; };
+    char text[32];
+    fact("Type", kind && kind->jetski ? "Jet ski" : "Boat");
+    snprintf(text, sizeof(text), "%.0f ft", g_open.length * 3.28084f), fact("Length", text);
+    if (const float kg = asFloat(host::native(0xA558E927B96DD88Cull, {g_open.boat.a, g_open.boat.b})); kg > 1 && kg < 1e6f)  // _GET_ENTITY_MASS
+        wire::dollars(text, sizeof(text), static_cast<uint64_t>(kg * 2.20462f)), strcat_s(text, " lb"), fact("Weight", text);
 
     wire::Row& fix = s.service[0];
     set(fix.id, "repair"), set(fix.label, "Repair"), set(fix.title, "Repair"), set(fix.desc, "Repairs engine and collision damage."), set(fix.act, "BUY");
@@ -226,7 +232,7 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
     if (!owned::read(base, g_all)) return;
     for (int i = 0; i < g_all.count && s.stored < 64; i++) {
         const owned::Vehicle& v = g_all.all[i];
-        if (!v.boat) continue;
+        if (!v.boat || v.empty()) continue;
         wire::Row& r = s.boat[s.stored++];
         snprintf(r.id, sizeof(r.id), "%08X%08X", v.idHi, v.idLo);
         nameOf(v.key, r.label, sizeof(r.label));
@@ -317,7 +323,6 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
         if (!calls::exists(g_open.boat) || !(v == g_open.boat)) return close();
         const wire::Do d = next();
         if (d.what == wire::What::exit) return close();
-        if (d.what == wire::What::camera) g_open.cam = (g_open.cam + 1) % 3, camera(), g_state.cam = g_open.cam + 1, send();
         if (d.what == wire::What::row) choose(base, d, calls::inventoryOf(ped), owned);
         return;
     }

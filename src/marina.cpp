@@ -211,7 +211,7 @@ void countBoats() {
     static int had = -1;
     if (!owned::read(g_base, all)) return;
     int boats = 0;
-    for (int i = 0; i < all.count; i++) boats += all.all[i].boat;
+    for (int i = 0; i < all.count; i++) boats += all.all[i].boat && !all.all[i].empty();
     if (boats != had) had = boats, game::logf("%d boats registered, of %d vehicles", boats, all.count);
 }
 

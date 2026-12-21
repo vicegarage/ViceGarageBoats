@@ -14,9 +14,13 @@ struct Row {
     char id[24] = "", label[64] = "", icon[8] = "", title[32] = "", desc[96] = "", price[20] = "", status[80] = "", sign[8] = "", act[8] = "";
     bool off = false, gain = false, lacking = false;  // lacking: not enough money
 };
+struct Bar { char name[24] = ""; int value = 0; };                 // value: tenths, 0 to 100
+struct Fact { char name[24] = "", text[32] = ""; };
 struct State {
     char title[64] = "", make[40] = "", model[40] = "", bank[20] = "";
-    int cam = 1, cams = 1;
+    int bars = 0, facts = 0, rating = 0;  // the card's second and third page; an empty one is not shown
+    Bar bar[5];
+    Fact fact[6];
     bool busy = false;
     int services = 0, stored = 0;
     Row service[4], boat[64];
@@ -65,7 +69,11 @@ inline void rows(Out& o, const char* name, const Row* r, int n) {
 inline size_t stateJson(const State& s, char* to, size_t cap) {
     Out o{to, cap};
     o.raw("{\"v\":1,\"open\":true"), o.flag("busy", s.busy), o.field("title", s.title), o.field("bank", s.bank), o.field("make", s.make), o.field("model", s.model);
-    o.num("cam", s.cam), o.num("cams", s.cams);
+    o.num("rating", s.rating), o.raw(",\"bars\":[");
+    for (int i = 0; i < s.bars; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(s.bar[i].name), o.num("value", s.bar[i].value), o.raw("}");
+    o.raw("],\"facts\":[");
+    for (int i = 0; i < s.facts; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(s.fact[i].name), o.field("text", s.fact[i].text), o.raw("}");
+    o.raw("]");
     rows(o, "services", s.service, s.services), rows(o, "stored", s.boat, s.stored), o.raw("}");
     return o.ok ? o.n : 0;
 }
@@ -83,7 +91,7 @@ inline void dollars(char* to, size_t cap, uint64_t v, const char* front = "") {
     snprintf(to, cap, "%s%s", front, g);
 }
 
-enum class What { none, here, exit, camera, row };
+enum class What { none, here, exit, row };
 struct Do {
     What what = What::none;
     int list = 0;
@@ -113,7 +121,6 @@ inline Do readDo(const char* json) {
     if (!value(json, "v", v, sizeof(v)) || atoi(v) != kVersion || !value(json, "what", w, sizeof(w))) return d;
     if (!strcmp(w, "here")) d.what = What::here;
     else if (!strcmp(w, "exit")) d.what = What::exit;
-    else if (!strcmp(w, "camera")) d.what = What::camera;
     else if (!strcmp(w, "row") && value(json, "list", l, sizeof(l)) && value(json, "id", d.id, sizeof(d.id))) d.what = What::row, d.list = atoi(l);
     return d;
 }

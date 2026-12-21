@@ -106,7 +106,6 @@ DWORD WINAPI keepRows(void* module) {
             if (all && !named) {  // after the rows: those are in a hurry
                 named = true;
                 if (const char* no = names::add()) game::logf("the marinas have no names: %s", no);
-                if (const char* no = hooks::bring()) game::logf("ordered boats come to the road: %s", no);
                 if (const char* no = delivery::add()) game::logf("the delivery app can't refuse a boat: %s", no);
                 if (const char* no = icons::answer()) game::logf("the app's buttons don't work for the marinas: %s", no);
                 else if (const char* not_ = icons::onMap()) game::logf("the map can't go to the marinas: %s", not_);
@@ -145,37 +144,35 @@ int homeOwned() {
     return sale::homeReached(has);
 }
 
-// Says to the game what it says by itself at its own garages, when the player comes to a marina and goes.
+// Says to the game what it says by itself at its own garages, when the player comes to a marina and goes. All but that the player is at the
+// spots (kind C604915F): a stored vehicle driven away from those becomes the one in use, and that is never a boat.
 class AtMarinas {
 public:
     // After a hot reload: the game goes by what the copy before told it, so this one goes on from there.
     void goOn() {
         char t[40] = "";
         unsigned who = 0;
-        int at = -1, berths = 0;
-        if (!GetEnvironmentVariableA(kTold, t, sizeof(t)) || sscanf_s(t, "%d %u %d", &at, &who, &berths) != 3 || at < 0 || at >= kCount || !who) return;
-        at_ = at, who_ = who, berths_ = berths != 0;
+        int at = -1;
+        if (!GetEnvironmentVariableA(kTold, t, sizeof(t)) || sscanf_s(t, "%d %u", &at, &who) != 2 || at < 0 || at >= kCount || !who) return;
+        at_ = at, who_ = who;
         game::logf("the player was at %s already", kAll[at_].name);
     }
-    void saveLoaded() { at_ = -1, berths_ = false, remember(); }
+    void saveLoaded() { at_ = -1, remember(); }
     void look(const calls::Vec& p, uint32_t who, const bool (&owned)[kCount]) {  // who: the character played
         int here = sale::nearBy(p.x, p.y, at_);
         if (here >= 0 && !owned[here]) here = -1;
         if (here != at_ || (at_ >= 0 && who && who != who_)) {
             if (at_ >= 0) {
-                if (berths_) say(hooks::leave, hooks::kAtSpots);
                 say(hooks::leave, hooks::kOnProperty), say(hooks::leave, hooks::kNear);
                 game::logf("the player left %s", kAll[at_].name);
             }
-            at_ = who ? here : -1, who_ = who, berths_ = false;
+            at_ = who ? here : -1, who_ = who;
             if (at_ >= 0) {
                 say(hooks::enter, hooks::kNear), say(hooks::enter, hooks::kOnProperty);
                 game::logf("the player is at %s", kAll[at_].name);
             }
             remember();
         }
-        if (at_ < 0) return;
-        if (const bool b = sale::atBerths(at_, p.x, p.y, berths_); b != berths_) berths_ = b, say(b ? hooks::enter : hooks::leave, hooks::kAtSpots), remember();
     }
     // The game puts stored vehicles out frozen and lets them go when it hears that the player came into the garage itself; then that they left
     // again, as the player has to go slowly until it does.
@@ -197,12 +194,11 @@ private:
     void say(void (*f)(uint32_t, uint32_t, uint32_t, uint32_t), uint32_t kind) const { f(kAll[at_].place, kind, who_, kind == hooks::kInGarage ? kGarageArea : kAll[at_].area); }
     void remember() const {
         char t[40];
-        snprintf(t, sizeof(t), "%d %u %d", at_, who_, berths_ ? 1 : 0);
+        snprintf(t, sizeof(t), "%d %u", at_, who_);
         SetEnvironmentVariableA(kTold, t);
     }
     int at_ = -1;
     uint32_t who_ = 0;
-    bool berths_ = false;
     ULONGLONG next_ = 0;
 };
 
@@ -289,7 +285,7 @@ void script() {
             else showAgain = now + 30000;
         }
         countBoats();
-        if (sure) dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned);
+        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped));
         fuel::look(g_base, ped, calls::position(ped));
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu

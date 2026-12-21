@@ -110,12 +110,10 @@ template <int I> void hkIs(Call* c) {
     if (static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) == delivery::kScript) c->ret[0] &= ~0xFFull;
 }
 
-// ---- bringing a boat ----
-// When the game has made a registered vehicle it gives it the saved look: so the mod learns which vehicles are the player's boats. The
-// delivery app's script holds the one it brings deep below the player, looks for a place by the road, and puts it there and on the ground.
-// For a boat that is the water instead.
+// ---- the player's boats ----
+// When the game has made a registered vehicle it gives it the saved look: so the mod learns which vehicles are the player's boats.
 Native o_equip;
-struct Made { uint64_t a, b; };
+struct Made { uint64_t a, b; uint32_t look; };
 Made g_madeBoats[64];
 uint32_t g_nextMade = 0;
 void hkEquip(Call* c) {  // entity, look, ...
@@ -124,45 +122,9 @@ void hkEquip(Call* c) {  // entity, look, ...
     const uint32_t look = c->argc > 2 ? static_cast<uint32_t>(c->args[2]) : 0;
     const owned::Vehicle* v = look && owned::read(g_base, all) ? all.byLook(look) : nullptr;
     if (!v || !v->boat || isOwn(c->args[0], c->args[1])) return;
-    AcquireSRWLockExclusive(&g_lock);
-    g_madeBoats[g_nextMade++ % 64] = {c->args[0], c->args[1]};
-    ReleaseSRWLockExclusive(&g_lock);
+    own(c->args[0], c->args[1], look);
     game::logf("one of your boats is there (%08X)", look);
 }
-
-Native o_placeAt, o_onGround, o_putDown;
-Made g_afloat;  // the boat that was brought last. The game's script thread only, as the next one
-boats::Spot g_spot;
-bool byApp() {
-    uint64_t none[1] = {};
-    return static_cast<uint32_t>(ask(where::rva(where::kScriptName), none, 0)) == delivery::kScript;
-}
-void hkPlaceAt(Call* c) {  // entity, x y z, heading, ...
-    if (c->argc < 5 || !isOwn(c->args[0], c->args[1]) || !byApp()) return o_placeAt(c);
-    float at[2], z, height = 0;
-    memcpy(at, &c->args[2], 8), memcpy(&z, &c->args[3], 4);
-    const Now p = now();
-    if (const boats::Spot s = waterByPlayer(16); s.found) g_spot = s;
-    const boats::Spot s = g_spot;
-    const bool wet = s.found && std::hypot(s.x - p.x, s.y - p.y) < 400 && waterAt(s.x, s.y, p.z, height);
-    if (z < (wet ? height : p.z) - 5) return o_placeAt(c);  // where it is held
-    if (!wet) return game::logf("no water for the boat near %.0f, %.0f: it stays where it is", p.x, p.y);
-    uint64_t args[32];
-    const int n = c->argc < 32 ? c->argc : 32;
-    memcpy(args, c->args, n * sizeof(args[0]));
-    args[2] = two(s.x, s.y), args[3] = two(height + 0.5f, 0), args[4] = two(s.heading, 0);
-    Call moved{args, c->ret, n, c->retc};
-    o_placeAt(&moved);
-    g_afloat = {c->args[0], c->args[1]};
-    game::logf("the boat comes to %.0f, %.0f on the water instead of %.0f, %.0f", s.x, s.y, at[0], at[1]);
-}
-bool floats(Call* c) {  // the ground would be the sea's: it hears that this is done
-    if (c->argc < 2 || !g_afloat.a || c->args[0] != g_afloat.a || c->args[1] != g_afloat.b || !byApp()) return false;
-    if (c->ret) c->ret[0] = 1;
-    return true;
-}
-void hkOnGround(Call* c) { if (!floats(c)) o_onGround(c); }
-void hkPutDown(Call* c) { if (!floats(c)) o_putDown(c); }
 
 // GET_WATER_HEIGHT_NO_WAVES. Yes also for land that the sea would be under.
 bool waterAt(float x, float y, float z, float& height) {
@@ -202,6 +164,28 @@ void eye(const boats::Eye& e) {
 void ownBoats(const uint64_t* models, int count) {
     for (int i = 0; i < kModels; i++) g_models[i] = i < count ? models[i] : 0;
 }
+void own(uint64_t a, uint64_t b, uint32_t look) {
+    AcquireSRWLockExclusive(&g_lock);
+    g_madeBoats[g_nextMade++ % 64] = {a, b, look};
+    ReleaseSRWLockExclusive(&g_lock);
+}
+Twin twin(uint64_t inA, uint64_t inB, bool (*exists)(uint64_t a, uint64_t b)) {
+    Made m[64];
+    AcquireSRWLockShared(&g_lock);
+    const uint32_t next = g_nextMade;
+    memcpy(m, g_madeBoats, sizeof(m));
+    ReleaseSRWLockShared(&g_lock);
+    const auto at = [&](int i) -> const Made& { return m[(next + i) % 64]; };  // the oldest first
+    for (int i = 0; i < 64; i++)
+        for (int j = i + 1; j < 64; j++) {
+            const Made &old = at(i), &last = at(j);
+            if (!old.a || !old.look || old.look != last.look || (old.a == last.a && old.b == last.b)) continue;
+            if (!exists(old.a, old.b) || !exists(last.a, last.b)) continue;
+            const Made& go = old.a == inA && old.b == inB ? last : old;
+            return {go.a, go.b};
+        }
+    return {};
+}
 bool isOwn(uint64_t a, uint64_t b) {
     AcquireSRWLockShared(&g_lock);
     bool found = false;
@@ -240,7 +224,6 @@ boats::Refuse refusal(bool boat) {
     if (boat) {
         const boats::Spot s = waterByPlayer(16);
         o.water = s.found, o.inSight = s.inSight;
-        if (s.found) g_spot = s;  // for when the player looks at all the water by the time it comes
     }
     if (owned::read(g_base, all))
         if (const owned::Vehicle* v = all.inUse(owned::whoOf(p.inventory))) o.inUse = true, o.boatInUse = v->boat;
@@ -263,11 +246,6 @@ const char* guard(uint8_t* gameBase) {
     return over::hook(where::rva(where::kLoadItems), &hkLoad, &o_load);
 }
 
-const char* bring() {
-    if (const char* no = over::hook(where::rva(where::kOnGround), &hkOnGround, &o_onGround)) return no;
-    if (const char* no = over::hook(where::rva(where::kPutDown), &hkPutDown, &o_putDown)) return no;
-    return over::hook(where::rva(where::kPlaceAt), &hkPlaceAt, &o_placeAt);
-}
 const char* add(uint8_t* gameBase) {
     g_base = gameBase;
     const auto p = [](auto* f) { return reinterpret_cast<void*>(f); };

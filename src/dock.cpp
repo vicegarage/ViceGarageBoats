@@ -87,6 +87,7 @@ bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uin
     const uint8_t one = 1;
     write(v->item, 0x5C, number), write(v->item, 0x68, look), rows::copy(v->item + 0x80, &one, 1);
     setAway(v->item, b.slot, kAll[b.marina].item);
+    hooks::own(boat.a, boat.b, look);
     host::native(0x562E51A9867EED7Dull, {boat.a, boat.b});  // SET_VEHICLE_FIXED, as a pay and spray does
     game::logf("%08X is registered for $%u and has a berth at %s", kind.item, fee, kAll[b.marina].name);
     return true;
@@ -101,8 +102,9 @@ const boats::Kind* sameModel(const boats::Kind& k) {
     return nullptr;
 }
 
-calls::Handle g_mine[64];  // registered since the save was loaded; the game itself only tells of the boats it brings
-int g_nextMine = 0;
+// The car each character used last, to be given back when the game puts a boat in its place.
+struct Car { uint32_t lo = 0, hi = 0, state = 0; };
+Car g_car[2];
 
 }  // namespace
 
@@ -118,15 +120,46 @@ const boats::Kind* kindOf(const calls::Handle& v) {
     return found;
 }
 bool isBoat(const calls::Handle& v) { return kindOf(v) != nullptr; }
-bool isMine(const calls::Handle& v) {
-    if (!v) return false;
-    for (const calls::Handle& m : g_mine)
-        if (v == m) return true;
-    return hooks::isOwn(v.a, v.b);
+bool isMine(const calls::Handle& v) { return v && hooks::isOwn(v.a, v.b); }
+void saveLoaded() { g_car[0] = g_car[1] = {}; }
+
+// A boat is never the vehicle in use (the user's rule). The game makes a stored vehicle that is one when it is driven off its garage's ground,
+// and sends the one before it to a garage. So the boat's record goes back to a berth, and the car is in use again.
+void keepCar(uint8_t* base, uint32_t inventory, const bool (&owned)[kCount]) {
+    static ULONGLONG since = 0, again = 0;
+    const ULONGLONG t = GetTickCount64();
+    const uint32_t who = owned::whoOf(inventory);
+    if (!who || t < again || !owned::read(base, g_all)) return;
+    Car& car = g_car[inventory == 0xC0000003];
+    const owned::Vehicle* v = g_all.inUse(who);
+    if (!v || !v->boat) {
+        if (v) car = {v->idLo, v->idHi, v->state};
+        return void(since = 0);
+    }
+    if (!since) return void(since = t);
+    if (t - since < 1500) return;  // the game may be in the middle of changing places
+    since = 0, again = t + 5000;
+    if (!toBerth(base, *v, inventory, owned)) return void((again = t + 60000, game::logf("a boat is in use and no berth is free for it")));
+    const owned::Vehicle* c = car.lo ? find(base, car.lo, car.hi) : nullptr;
+    owned::Holder use;
+    const uint32_t slot = c && owned::holderOf(base, owned::In::use, use) ? owned::freeSlot(owned::In::use, use) : 0;
+    if (!slot || !gifts::move(inventory, car.lo, car.hi, use.idLo, use.idHi, slot)) return game::logf("the boat has its berth again; the car before it is %s", c ? "NOT in use again" : "not known");
+    if ((c = find(base, car.lo, car.hi))) write(c->item, 0x54, 0), write(c->item, 0x58, who), write(c->item, 0x6C, car.state), write(c->item, 0x70, 0);
+    game::logf("the boat has its berth again, and your car is the one in use");
 }
-void saveLoaded() {
-    for (calls::Handle& m : g_mine) m = {};
-    g_nextMine = 0;
+
+// The boat that is out has its berth all the while, so the game puts it there once more when the player comes back: only one may be there.
+void oneOfEach(const calls::Handle& in) {
+    const hooks::Twin w = hooks::twin(in.a, in.b, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
+    if (!w.a) return;
+    static hooks::Twin last;
+    if (last.a == w.a && last.b == w.b) return;  // it would not go
+    last = w;
+    host::native(0xF7D1A79123E63D77ull, {w.a, w.b, 1, 1});  // SET_ENTITY_AS_MISSION_ENTITY: only such a one can be deleted by a script
+    alignas(16) uint64_t handle[2] = {w.a, w.b};
+    host::native(0x73B58F071DF56F62ull, {reinterpret_cast<uint64_t>(handle)});  // DELETE_VEHICLE
+    host::wait(0);
+    game::logf("the same boat was there twice: one is taken away%s", calls::exists({w.a, w.b}) ? ", but it did NOT go" : "");
 }
 
 // A boat that is not in use belongs in a marina. When the game finds no place for the vehicle in use it gives it the ordered one's, and that
@@ -158,7 +191,6 @@ bool enroll(uint8_t* base, const calls::Handle& boat, uint32_t inventory, const 
     bool done = into(base, boat, *kind, inventory, price, fee, owned);
     if (!done)
         if (const boats::Kind* other = sameModel(*kind); other && (done = into(base, boat, *other, inventory, price, fee, owned))) game::logf("registered as %08X instead", other->item);
-    if (done) g_mine[g_nextMine++ % 64] = boat;
     return done;
 }
 

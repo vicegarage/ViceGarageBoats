@@ -11,7 +11,6 @@ bool viceGarageIn();  // ViceGarage's hook is there too, the last one it takes
 bool othersIn();  // another mod has hooked where the game builds its list of properties, the last one Parq takes
 const char* guard(uint8_t* gameBase);  // makes sure of the marinas before a save is read. First of all; null when it is in
 const char* add(uint8_t* gameBase);
-const char* bring();  // a boat that is ordered comes to the water, not to the road. Null when those are in
 
 // What the hooks have to know, told by the mod's script.
 struct Now {
@@ -22,12 +21,16 @@ struct Now {
 void tell(const Now&);
 void eye(const boats::Eye&);  // the camera, every frame
 void ownBoats(const uint64_t* models, int count);  // the models of the registered boats
-bool isOwn(uint64_t a, uint64_t b);  // whether the game made that vehicle (its handle) as one of the registered boats
+bool isOwn(uint64_t a, uint64_t b);  // whether that vehicle (its handle) is one of the registered boats: made by the game as one, or registered since
+void own(uint64_t a, uint64_t b, uint32_t look);  // it has been registered with that look
+struct Twin { uint64_t a = 0, b = 0; };
+// Of two vehicles that are the same registered boat, the one to take away: the older, but never the one the player is in. a 0: there are none.
+Twin twin(uint64_t inA, uint64_t inB, bool (*exists)(uint64_t a, uint64_t b));
 int loads();  // goes up each time the game reads its places anew or frees them: another save
 
-// Telling the game that a character came to a place or left it. Kinds: near it (the stored vehicles are put out then), on the property, at
-// its spots (a stored vehicle driven away from those becomes the one in use), and in the garage itself (frozen ones are let go).
-constexpr uint32_t kNear = 0xE180731F, kOnProperty = 0xA7BCE98F, kAtSpots = 0xC604915F, kInGarage = 0x216993EA;
+// Telling the game that a character came to a place or left it. Kinds: near it (the stored vehicles are put out then), on the property,
+// and in the garage itself (frozen ones are let go).
+constexpr uint32_t kNear = 0xE180731F, kOnProperty = 0xA7BCE98F, kInGarage = 0x216993EA;
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 

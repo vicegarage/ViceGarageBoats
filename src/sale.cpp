@@ -45,6 +45,5 @@ int nearBy(float x, float y, int before) {
         if (toBerths(m, x, y) < 200) return m;
     return -1;
 }
-bool atBerths(int marina, float x, float y, bool before) { return toBerths(marina, x, y) < (before ? 25 : 15); }
 
 }  // namespace sale

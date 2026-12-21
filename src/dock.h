@@ -10,6 +10,8 @@ namespace dock {
 // Takes the fee and gives the boat a berth. Takes some frames. Never makes it the vehicle in use.
 bool enroll(uint8_t* gameBase, const calls::Handle& boat, uint32_t inventory, const bool (&owned)[marinas::kCount]);
 void berthLeftOver(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
+void keepCar(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
+void oneOfEach(const calls::Handle& in);  // in: what the player sits in
 int freeBerths(uint8_t* gameBase, const bool (&owned)[marinas::kCount]);
 void saveLoaded();
 const boats::Kind* kindOf(const calls::Handle& vehicle);  // null: no boat or jet ski

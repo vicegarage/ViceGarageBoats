@@ -34,6 +34,5 @@ uint32_t otherPrice(uint32_t dollars, int way);
 // The marina whose boats should be out, for a player at x, y: within 200 m of a berth, then until 230 m away. before: the answer so far.
 int nearBy(float x, float y, int before);
 // Among the berths themselves: within 15 m of one, then until 25 m away.
-bool atBerths(int marina, float x, float y, bool before);
 
 }  // namespace sale

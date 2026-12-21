@@ -39,7 +39,8 @@ void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
 
 
 // Water for a boat of that length by the player, where the player does not look. Script threads only.
-boats::Way waterByPlayer(float length, const boats::Spot* from = nullptr, float width = 0);
+struct Hull { float x, y, heading, length, width; };  // another vehicle on the water, to be kept clear of
+boats::Way waterByPlayer(float length, const boats::Spot* from = nullptr, float width = 0, const Hull* others = nullptr, int count = 0);
 // Whether ordering a vehicle can work, and if not, why. Script threads only.
 boats::Refuse refusal(bool boat);
 

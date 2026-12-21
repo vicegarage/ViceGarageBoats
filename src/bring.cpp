@@ -35,7 +35,10 @@ float g_length = 16, g_width = 4;
 int g_leg = 0, g_tries = 0;  // which corner she steers to; how often she was told to get off
 boats::Point g_for;           // where the player was when the way was looked for
 ULONGLONG g_told = 0;
-boats::Point g_stood;  // where on the boat she was then
+boats::Point g_stood;  // where on the boat she was last seen to move, and when
+float g_height = 0;
+ULONGLONG g_moved = 0, g_leapt = 0;
+float g_deck = 0;  // how high she stands on the boat when she sets off
 
 void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = g_there = false, g_again = 4000, g_still = 0; }
 bool yes(uint64_t r) { return r & 0xFF; }
@@ -74,6 +77,40 @@ bool sound(const Handle& boat) {  // GET_VEHICLE_ENGINE_HEALTH, GET_IS_BOAT_CAPS
     memcpy(&engine, &u, 4);
     return engine > 0 && !yes(host::native(0xEE4205B1CDCE0A87ull, {boat.a, boat.b})) && !yes(host::native(0x6CD4873A6CEDFAC5ull, {boat.a, boat.b}));
 }
+// The vehicles round there. Never GET_CLOSEST_VEHICLE: it looks into each one, and one that is just being made or taken away makes it fail with the
+// game's lock in its hand, so that the game stands still for good (three times on 2026-12-21, once with the model given). This only lists them.
+template <class Each>
+void vehiclesNear(float x, float y, float radius, Each each) {
+    const uint64_t set = static_cast<uint32_t>(host::native(0xCCDFF9A55E50E9F7ull, {0}));  // CREATE_ITEMSET
+    if (!set) return;
+    const uint32_t n = static_cast<uint32_t>(host::native(0xF9ACE1E1A64A83B4ull, {two(x, y), bits(0), bits(radius), set, 2}));  // _GET_ENTITIES_NEAR_POINT: vehicles
+    for (uint32_t i = 0; i < n && i < 256; i++) {
+        Handle h;
+        h.a = host::native(0xE8C8E64C1A873751ull, {static_cast<uint32_t>(host::native(0xF05489EDD8A5D1D3ull, {i, set}))}, &h.b);  // _GET_VEHICLE_FROM_INDEXED_ITEM, GET_INDEXED_ITEM_IN_ITEMSET
+        if (calls::exists(h)) each(h);
+    }
+    host::native(0xEFAB646D8ED43960ull, {set});  // DESTROY_ITEMSET
+}
+void size(uint64_t model, float& length, float& width) {  // GET_MODEL_DIMENSIONS; it is loaded
+    alignas(16) float low[4] = {}, high[4] = {};
+    host::native(0x2FAB58182347222Aull, {model, reinterpret_cast<uint64_t>(low), reinterpret_cast<uint64_t>(high)});
+    if (high[1] - low[1] > 1 && high[1] - low[1] < 60) length = high[1] - low[1];
+    if (high[0] - low[0] > .5f && high[0] - low[0] < 20) width = high[0] - low[0];
+}
+// The way to the player for this boat, clear of the others that lie about.
+boats::Way wayFor(const calls::Vec& p, const boats::Spot* from) {
+    static hooks::Hull others[64];
+    int n = 0;
+    vehiclesNear(p.x, p.y, 175, [&](const Handle& h) {
+        const calls::Vec v = calls::position(h);
+        if (n == 64 || h == g_boat || std::fabs(v.z) > 5) return;
+        const uint64_t model = host::native(0x6DEF2C9A2589560Cull, {h.a, h.b});
+        hooks::Hull o{v.x, v.y, heading(h), 5, 2};
+        if (model) size(model, o.length, o.width);
+        others[n++] = o;
+    });
+    return hooks::waterByPlayer(g_length, from, g_width, others, n);
+}
 // One of the game's own spoken lines, the first of those that her voice has. The game knows them by a hash of the name without its last step.
 constexpr uint32_t line(const char* s) {
     uint32_t h = 0;
@@ -111,7 +148,7 @@ void drive() {
 void newWay(const calls::Vec& p, const calls::Vec& b) {  // the player has walked on
     g_for = {p.x, p.y};
     const boats::Spot from{true, b.x, b.y, heading(g_boat)};
-    if (const boats::Way w = hooks::waterByPlayer(g_length, &from, g_width); w.spot.found) g_way = w, g_leg = 0, drive();
+    if (const boats::Way w = wayFor(p, &from); w.spot.found) g_way = w, g_leg = 0, drive();
 }
 
 // The game's own way over the side: told to get away from a place she climbs the rail, jumps, swims off and gets ashore by herself. (The orders to
@@ -122,7 +159,7 @@ void getAway() {
     g_told = GetTickCount64();
     const calls::Vec b = calls::position(g_boat), w = calls::position(g_girl);
     const float h = heading(g_boat), sx = std::cos(h), sy = std::sin(h), away = g_length / 2 + 4;
-    g_stood = {w.x - b.x, w.y - b.y};
+    g_stood = {w.x - b.x, w.y - b.y}, g_height = w.z - b.z, g_moved = g_told;
     const bool right = (w.x - b.x) * sx + (w.y - b.y) * sy > 0;
     const int k = g_tries++ % 4;
     const float side = k == 0 ? (right ? -8.f : 8.f) : k == 1 ? (right ? 8.f : -8.f) : 0, ahead = k == 2 ? away : k == 3 ? -away : 0;
@@ -179,11 +216,8 @@ void frame(const Handle& ped) {
     switch (g_step) {
     case Step::load:
         if (const bool a = loaded(g_model), c = loaded(kGirl); a && c) {
-            alignas(16) float low[4] = {}, high[4] = {};
-            host::native(0x2FAB58182347222Aull, {g_model, reinterpret_cast<uint64_t>(low), reinterpret_cast<uint64_t>(high)});  // GET_MODEL_DIMENSIONS; it is loaded
-            if (const float length = high[1] - low[1]; length > 2 && length < 60) g_length = length;
-            if (const float width = high[0] - low[0]; width > .5f && width < 20) g_width = width;
-            if (const boats::Way way = hooks::waterByPlayer(g_length, nullptr, g_width); way.spot.found) g_way = way, g_spot = way.spot, g_for = {p.x, p.y};  // a small one gets closer
+            size(g_model, g_length, g_width);
+            if (const boats::Way way = wayFor(p, nullptr); way.spot.found) g_way = way, g_spot = way.spot, g_for = {p.x, p.y};  // a small one gets closer
             game::logf("%.1f x %.1f m long; it is to stop %s, %.0f m from the player", g_length, g_width, g_way.alongside ? "alongside" : "off the shore", std::hypot(g_way.at[g_way.count - 1].x - p.x, g_way.at[g_way.count - 1].y - p.y));
             return to(Step::boat);
         }
@@ -192,9 +226,9 @@ void frame(const Handle& ped) {
     case Step::boat: {
         if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534543525631ull, {g_model, two(g_spot.x, g_spot.y), bits(.5f), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_VEHICLE
         Handle v;
-        // GET_CLOSEST_VEHICLE, boats too. Always with the model: without one it looks into every vehicle there, and one with somebody in it whose data
-        // are not loaded makes it fail with the game's lock in its hand: the game stands still for good.
-        if (g_made) v.a = host::native(0xC9BAE7E4AD0BA2FCull, {two(g_spot.x, g_spot.y), bits(0), bits(6.0f), g_model, 0x3006}, &v.b);
+        if (g_made) vehiclesNear(g_spot.x, g_spot.y, 6, [&](const Handle& h) {
+            if (!v && !hooks::isOwn(h.a, h.b) && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == g_model) v = h;  // GET_ENTITY_MODEL
+        });
         if (g_made && calls::exists(v) && !hooks::isOwn(v.a, v.b) && yes(host::native(0x385DDBAAFFBA5AB1ull, {v.a, v.b, g_model}))) {
             g_boat = v;
             host::native(0x1BB2A2C634077DA9ull, {v.a, v.b, 0});  // SET_VEHICLE_CAN_BE_USED_BY_FLEEING_PEDS: she would drive off with it again
@@ -257,6 +291,7 @@ void frame(const Handle& ped) {
     case Step::out:
         if (t < 1500 || (t < 5000 && talks())) return;  // she stands up, and finishes what she says
         quiet(true);
+        g_deck = w.z - b.z;
         getAway();
         return to(Step::swim);
     case Step::swim: {
@@ -266,13 +301,24 @@ void frame(const Handle& ped) {
             host::native(0x5B6F41FD2C24319Eull, {g_girl.a, g_girl.b, in.a, in.b, 4160, 0, 0, 0, 0});  // TASK_LEAVE_VEHICLE
             return;
         }
-        if (!g_made && yes(host::native(0x53BB98DC221A3EDAull, {g_girl.a, g_girl.b}))) {  // IS_ENTITY_IN_WATER
+        const float h = heading(g_boat), right = (w.x - b.x) * std::cos(h) + (w.y - b.y) * std::sin(h), up = w.z - b.z;
+        const float edge = g_width / 2 - std::fabs(right);  // to the side of the boat
+        if (!g_made && (yes(host::native(0x53BB98DC221A3EDAull, {g_girl.a, g_girl.b})) || edge < -1.2f)) {  // IS_ENTITY_IN_WATER, or on the dock
             g_made = true;
             game::logf("she is in the water after %.1f s, told %d times", t / 1000.0f, g_tries);
         }
-        const ULONGLONG told = GetTickCount64() - g_told;
-        const bool stands = std::hypot(w.x - b.x - g_stood.x, w.y - b.y - g_stood.y) < .6f;
-        if (!g_made && (told > 7000 || (told > 2500 && stands))) game::logf("she is still on the boat, %.1f m from its middle%s", std::hypot(w.x - b.x, w.y - b.y), stands ? ", and has not moved" : ""), getAway();
+        // Up on the seats or the rail and near the side the game often turns her round, back into the boat: so there she gets the leap.
+        if (!g_made && up > g_deck + .55f && edge > 0 && edge < 1.5f && std::fabs(right) > .15f && GetTickCount64() - g_leapt > 1500) {
+            g_leapt = GetTickCount64();
+            const float out = right > 0 ? 3.2f : -3.2f;
+            host::native(0x91692E90E3664484ull, {g_girl.a, g_girl.b, two(out * std::cos(h), out * std::sin(h)), bits(3.0f)});  // SET_ENTITY_VELOCITY
+            game::logf("she leaps, %.1f m from the side, %.1f m up", edge, up - g_deck);
+        }
+        // Told again only when she stands still: some climb over seats first, and would begin anew.
+        if (const boats::Point on{w.x - b.x, w.y - b.y}; std::hypot(on.x - g_stood.x, on.y - g_stood.y) > .3f || std::fabs(w.z - b.z - g_height) > .3f)
+            g_stood = on, g_height = w.z - b.z, g_moved = GetTickCount64();
+        if (!g_made && (GetTickCount64() - g_moved > 2500 || GetTickCount64() - g_told > 15000))
+            game::logf("she is still on the boat, %.1f m from its middle", std::hypot(w.x - b.x, w.y - b.y)), getAway();
         const bool seen = yes(host::native(0x272487E09EC3EA2Aull, {g_girl.a, g_girl.b}));  // IS_ENTITY_ON_SCREEN
         const float d = std::hypot(w.x - p.x, w.y - p.y);
         if ((t > 6000 && !seen) || d > 80 || t > 90000) done("she has swum away");

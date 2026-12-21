@@ -114,7 +114,7 @@ bool waterAt(float x, float y, float z, float& height) {
     return true;
 }
 
-// Whether something solid is there between 6 m above the water and 1.5 m below: land, a jetty, another boat.
+// Whether something solid is there between 6 m above the water and 1.5 m below: land, a jetty. (Vehicles are not seen by it.)
 bool solidAt(float x, float y, float height) {
     alignas(16) uint32_t got[4] = {}, on[4] = {};
     alignas(16) float pos[4] = {}, normal[4] = {};
@@ -204,15 +204,23 @@ int loads() { return g_loads; }
 void enter(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_enter(place, kind, who, area); }
 void leave(uint32_t place, uint32_t kind, uint32_t who, uint32_t area) { o_leave(place, kind, who, area); }
 
-boats::Way waterByPlayer(float length, const boats::Spot* from, float width) {
+boats::Way waterByPlayer(float length, const boats::Spot* from, float width, const Hull* others, int count) {
     const Now p = now();
-    struct Around { float z, height, radius; boats::Eye eye; } around{p.z, 0, length / 2 + 4, {}};
+    struct Around { float z, height, radius; boats::Eye eye; const Hull* others; int count; } around{p.z, 0, length / 2 + 4, {}, others, count};
     AcquireSRWLockShared(&g_lock);
     around.eye = g_eye;
     ReleaseSRWLockShared(&g_lock);
     return boats::wayOverWater(p.x, p.y, length,
         [](void* self, float x, float y) { auto* a = static_cast<Around*>(self); return waterAt(x, y, a->z, a->height); },
-        [](void* self, float x, float y) { return solidAt(x, y, static_cast<Around*>(self)->height); },
+        [](void* self, float x, float y) {
+            const auto* a = static_cast<Around*>(self);
+            for (int i = 0; i < a->count; i++) {
+                const Hull& o = a->others[i];
+                const float dx = x - o.x, dy = y - o.y, s = std::sin(o.heading), c = std::cos(o.heading);
+                if (std::fabs(dy * c - dx * s) < o.length / 2 + .5f && std::fabs(dx * c + dy * s) < o.width / 2 + .5f) return true;
+            }
+            return solidAt(x, y, a->height);
+        },
         [](void* self, float x, float y) { const auto* a = static_cast<Around*>(self); return boats::inView(a->eye, x, y, a->radius); }, &around, from, width);
 }
 

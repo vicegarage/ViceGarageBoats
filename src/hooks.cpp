@@ -171,10 +171,11 @@ void disown(uint64_t a, uint64_t b) {
 Twin withLook(uint32_t look, bool (*exists)(uint64_t a, uint64_t b)) {
     Made m[64];
     AcquireSRWLockShared(&g_lock);
+    const uint32_t next = g_nextMade;
     memcpy(m, g_madeBoats, sizeof(m));
     ReleaseSRWLockShared(&g_lock);
-    for (const Made& k : m)
-        if (look && k.a && k.look == look && exists(k.a, k.b)) return {k.a, k.b};
+    for (uint32_t i = 1; i <= 64; i++)  // the newest first: a boat just delivered, not an old copy of it
+        if (const Made& k = m[(next - i) % 64]; look && k.a && k.look == look && exists(k.a, k.b)) return {k.a, k.b};
     return {};
 }
 bool made(int i, Twin& vehicle, uint32_t& look) {

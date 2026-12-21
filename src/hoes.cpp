@@ -48,12 +48,15 @@ uint64_t modelOf(const owned::Vehicle& v) {
     return k ? host::native(0x745232A5EAF4CDBFull, {k->model}) : 0;
 }
 
+static unsigned g_ordered = 0;  // orders taken since the start: the app puts the phone away when this changes
 void send(uint8_t* base, const calls::Handle& ped) {
     static char json[12000];
     shop::wire::Out o{json, sizeof(json)};
     char price[16];
     snprintf(price, sizeof(price), "$%u", kFee);
-    o.raw("{\"v\":1"), o.field("price", price), o.raw(",\"boats\":[");
+    char ordered[12];
+    snprintf(ordered, sizeof(ordered), "%u", g_ordered);
+    o.raw("{\"v\":1"), o.field("price", price), o.field("ordered", ordered), o.raw(",\"boats\":[");
     const owned::Vehicle* list[64];
     int n = 0;
     if (owned::read(base, g_all))
@@ -98,7 +101,7 @@ void frame(uint8_t* base, const calls::Handle& ped) {
         const int g = v ? marinas::byItem(v->garage) : -1;
         const uint64_t model = v && v->boat ? modelOf(*v) : 0;
         game::logf("Boat Hoes: %s of %08X%s", d.what == What::order ? "order" : "route", d.look, model ? "" : ": no such boat");
-        if (model && d.what == What::order) bring::order(base, ped, model, d.look, kFee);
+        if (model && d.what == What::order && bring::order(base, ped, model, d.look, kFee)) g_ordered++, send(base, ped);  // the app closes, and the phone with it
         else if (model && g >= 0) host::native(0x43D5F41AED047FF0ull, {calls::bits(marinas::kAll[g].at.x), calls::bits(marinas::kAll[g].at.y), calls::bits(marinas::kAll[g].at.z), 0});  // _SET_NEW_WAYPOINT_AT_COORD
     }
     bring::frame(ped);

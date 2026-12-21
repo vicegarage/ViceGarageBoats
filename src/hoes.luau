@@ -24,6 +24,8 @@ local at, first = 1, 1       -- the boat chosen in the list, the first one shown
 local page, row = false, 1   -- a boat's own page, and the row chosen on it
 local since = 0.0            -- seconds since the app was opened
 local hold = 0.0             -- the phone gets its buttons back this long after we close, so our Back does not close the phone too
+local ordered: string? = nil -- the plugin's count of orders taken; when it changes the app closes and puts the phone away
+local putAway = 0            -- frames left of pressing the phone's Back for the player (as the game's delivery app puts the phone away)
 
 local function send(what: string, id: string?) ev.emit("vicegarage.boathoes.do", { v = V, what = what, id = id or "" }) end
 
@@ -33,7 +35,7 @@ local W, H = 690, 1206
 local NATIVE = {
     model = "0xC9C4698B309482AE", right = "0x562E4C2A72A20A2F", left = "0xECDA45FE2912BC38", make = "0x1C97BB4B57671734", drop = "0xB349B42239365CDF",
     put = "0x8322B5196D98C143", shown = "0x05DB53CE80F94EE6", into = "0xD72A98A81AAF321E", screen = "0x92C93F43E72CA7D7", modelOf = "0x6DEF2C9A2589560C",
-    ped = "0x6471F11FF69D8A77", off = "0xF863094301664992",
+    ped = "0x6471F11FF69D8A77", off = "0xF863094301664992", press = "0x045C4FA1175DA798",
 } -- vise-validate: ignore
 local function call(name: string, sig: string, ...: any): any
     local ok, r = pcall(vise.native.call, NATIVE[name], sig, ...)
@@ -207,7 +209,12 @@ local function buttons()
 end
 
 ev.on("vicegarage.boathoes.state", function(p: any)
-    if type(p) == "table" and (tonumber(p.v) or 0) == V and type(p.boats) == "table" then state = p end
+    if type(p) == "table" and (tonumber(p.v) or 0) == V and type(p.boats) == "table" then
+        state = p
+        local n = tostring(p.ordered or "")
+        if ordered ~= nil and n ~= ordered and open then close() putAway = 2 end
+        ordered = n
+    end
 end)
 
 vise.on_tick(function(dt: number)
@@ -240,6 +247,9 @@ vise.on_tick(function(dt: number)
         if hold > 0 then
             Input.poll(dt)
             if not Input.held("back") and not Input.held("accept") then hold -= dt end
+        elseif putAway > 0 then
+            putAway -= 1
+            if g.phone.is_open() then call("press", "i32,u32,f32->b", 0, 0x308588E6, 1.0) end
         end
         return
     end

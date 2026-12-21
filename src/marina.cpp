@@ -159,11 +159,12 @@ public:
         game::logf("the player was at %s already", kAll[at_].name);
     }
     void saveLoaded() { at_ = -1, remember(); }
-    void look(const calls::Vec& p, uint32_t who, const bool (&owned)[kCount]) {  // who: the character played
+    void look(const calls::Handle& ped, const calls::Vec& p, uint32_t who, const bool (&owned)[kCount]) {  // who: the character played
         int here = sale::nearBy(p.x, p.y, at_);
         if (here >= 0 && !owned[here]) here = -1;
         if (here != at_ || (at_ >= 0 && who && who != who_)) {
             if (at_ >= 0) {
+                dock::leaving(ped);
                 say(hooks::leave, hooks::kOnProperty), say(hooks::leave, hooks::kNear);
                 game::logf("the player left %s", kAll[at_].name);
             }
@@ -264,14 +265,14 @@ void script() {
         }
         const calls::Handle ped = calls::player();
         const bool playing = calls::exists(ped) && tables::placesIn();
-        if (playing) at.letGo(ped), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
+        if (playing) at.letGo(ped), dock::left(), dock::keepIcon(), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
         if (playing && gate.settled()) shop::frame(g_base, ped, owned);  // not before it is certain what the player owns
         if (now < look) continue;
         look = now + 250;
         if (playing) {
             const calls::Vec p = calls::position(ped);
             hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::room(g_base, owned, sizes::Size::small).free > 0});
-            if (p.x != 0 || p.y != 0) at.look(p, owned::whoOf(calls::inventoryOf(ped)), owned);
+            if (p.x != 0 || p.y != 0) at.look(ped, p, owned::whoOf(calls::inventoryOf(ped)), owned);
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
         const bool sure = gate.settled();

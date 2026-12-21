@@ -162,7 +162,11 @@ void stop() { girlAway(), forget(); }
 const char* refusal(uint8_t* base, const Handle& ped, uint32_t look, uint32_t dollars) {
     if (g_step != Step::none && g_step != Step::swim) return "A boat is already on its way.";
     owned::Money m;
-    if (dollars && (!owned::money(base, m) || m.dollars < dollars)) return "You can't afford the delivery.";
+    if (dollars && (!owned::money(base, m) || m.dollars < dollars)) {
+        static ULONGLONG said = 0;  // asked for each boat in the list
+        if (GetTickCount64() - said > 5000) said = GetTickCount64(), game::logf("the delivery is refused: money %s, $%llu in %d stacks", owned::money(base, m) ? "read" : "NOT FOUND", static_cast<unsigned long long>(m.dollars), m.count);
+        return "You can't afford the delivery.";
+    }
     if (const Handle out = there(look); out) {
         const calls::Vec p = calls::position(ped), b = calls::position(out);
         if (std::hypot(b.x - p.x, b.y - p.y) < kNearby && sound(out)) return "That boat is already near you.";
@@ -220,6 +224,7 @@ void frame(const Handle& ped) {
             host::native(0x1BB2A2C634077DA9ull, {v.a, v.b, 0});  // SET_VEHICLE_CAN_BE_USED_BY_FLEEING_PEDS: she would drive off with it again
             const bool dressed = yes(host::native(0x0BD67FB8D7739376ull, {v.a, v.b, g_look, 0, 3}));  // the saved look
             if (!hooks::isOwn(v.a, v.b)) hooks::own(v.a, v.b, g_look);
+            dock::pulseIcon();
             game::logf("the boat is made at %.0f, %.0f, %.0f m away; its look: %s", g_spot.x, g_spot.y, std::hypot(g_spot.x - p.x, g_spot.y - p.y), dressed ? "yes" : "NO");
             return to(Step::girl);
         }

@@ -140,10 +140,29 @@ const boats::Kind* kindOf(const calls::Handle& v) {
 bool isBoat(const calls::Handle& v) { return kindOf(v) != nullptr; }
 bool isMine(const calls::Handle& v) { return v && hooks::isOwn(v.a, v.b); }
 static uint32_t g_out = 0;  // the look of the boat that is out
-void saveLoaded() { g_out = 0, g_car[0] = g_car[1] = {}; }
+constexpr uint32_t kStoredAs = 0x45EEBD7D;
+struct Number { calls::Handle boat; uint64_t is = 0; ULONGLONG back = 0; };
+static Number g_number;
+void saveLoaded() { g_number = {}, g_out = 0, g_car[0] = g_car[1] = {}; }
 
-// A boat is never the vehicle in use (the user's rule). The game makes a stored vehicle that is one when it is driven off its garage's ground,
-// and sends the one before it to a garage. So the boat's record goes back to a berth, and the car is in use again.
+// When the game hears that the player leaves a garage, it looks up which stored vehicle the one they sit in is, by a number it has put on it, and makes
+// that the vehicle in use. A boat is never that (the user's rule), so its number is off while the game looks (recorded 2026-12-21: within 0.1 s).
+void leaving(const calls::Handle& ped) {
+    const calls::Handle in = calls::vehicleOf(ped);
+    if (!isMine(in) || g_number.back || !(host::native(0xCB9B2320262E3240ull, {in.a, in.b, kStoredAs}) & 0xFF)) return;  // DECOR_EXIST_ON
+    const uint64_t is = host::native(0x889D0264BB249D8Dull, {in.a, in.b, kStoredAs});  // DECOR_GET_INT
+    host::native(0x85F775E2D4580A78ull, {in.a, in.b, kStoredAs});  // DECOR_REMOVE
+    const bool off = !(host::native(0xCB9B2320262E3240ull, {in.a, in.b, kStoredAs}) & 0xFF);
+    g_number = {in, is, GetTickCount64() + 3000};
+    game::logf("the player drives boat %08X out: its number is %s", hooks::lookOf(in.a, in.b), off ? "off for a moment" : "STILL ON");
+}
+void left() {
+    if (!g_number.back || GetTickCount64() < g_number.back) return;
+    if (calls::exists(g_number.boat)) host::native(0xAD59F6F01770B280ull, {g_number.boat.a, g_number.boat.b, kStoredAs, g_number.is});  // DECOR_SET_INT
+    g_number = {};
+}
+
+// Should a boat be the vehicle in use all the same, its record goes back to a berth, and the car is in use again.
 void keepCar(uint8_t* base, uint32_t inventory, const bool (&owned)[kCount]) {
     static ULONGLONG since = 0, again = 0;
     const ULONGLONG t = GetTickCount64();
@@ -207,6 +226,61 @@ void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
         takeAway(h);
         return game::logf("the boat that was out before goes back to its berth (%08X)", look);
     }
+}
+
+// The boat that is out has the game's own icon for the vehicle in use, on the map and over the boat itself (seen 2026-12-21), without being that
+// vehicle. BLIP_ADD_FOR_ENTITY gives 0 for the boats and _BLIP_SET_ATTACHED_ENTITY does not tie it, so it is moved to the boat every frame. The id is kept where the next copy of the mod finds it after a hot reload.
+// The modifiers are the ones a car's icon has (read 2026-12-21): one always, and two for the moments after a delivery, which the game takes off again.
+constexpr uint32_t kAlways = 0x3081450D, kDelivered[2] = {0x4187AB6F, 0x28A7FF11};
+static int32_t g_icon = -1;
+static float g_above = 0;  // metres from the boat's origin to above its highest point
+static bool g_pulse = false;  // when the icon is made next
+void pulseIcon() {
+    g_pulse = true;  // the icon of the boat is made in the next frame, as it is the one out now
+}
+void keepIcon() {
+    constexpr uint32_t kStyle = 0xD5287ECC, kBoat = 0x525CC367;  // blip_style_personal_vehicle, blip_boat
+    constexpr const char* kKept = "ViceGarageBoats-icon";
+    int32_t& icon = g_icon;
+    static calls::Handle on;
+    const auto exists = [](int32_t id) { return id > 0 && (host::native(0xBF7F4C4E327D05E8ull, {static_cast<uint32_t>(id)}) & 0xFF); };  // DOES_BLIP_EXIST
+    if (icon < 0) {  // first: one left by the copy before
+        char t[16] = "";
+        icon = GetEnvironmentVariableA(kKept, t, sizeof(t)) ? atoi(t) : 0;
+    }
+    hooks::Twin w;
+    if (g_out) w = hooks::withLook(g_out, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
+    const calls::Handle boat{w.a, w.b};
+    if (boat && boat == on && exists(icon)) {  // the game does not move it with the boat (no way to tie it to one found): it follows
+        const calls::Vec p = calls::position(boat);
+        host::native(0x1DC2B631B0098B0Aull, {static_cast<uint32_t>(icon), calls::two(p.x, p.y), calls::two(p.z + g_above, 0)});  // SET_BLIP_COORDS
+        return;
+    }
+    if (exists(icon)) {
+        alignas(16) int32_t id[4] = {icon};
+        host::native(0xB8555AB50D3C3625ull, {reinterpret_cast<uint64_t>(id)});  // REMOVE_BLIP
+    }
+    icon = 0, on = {};
+    SetEnvironmentVariableA(kKept, nullptr);
+    if (!boat || !owned::read(host::gameBase(), g_all)) return;
+    const owned::Vehicle* v = g_all.byLook(g_out);
+    const calls::Vec p = calls::position(boat);
+    alignas(16) float low[4] = {}, high[4] = {};  // GET_MODEL_DIMENSIONS: the boat is there, so its model is loaded
+    host::native(0x2FAB58182347222Aull, {host::native(0x6DEF2C9A2589560Cull, {boat.a, boat.b}), reinterpret_cast<uint64_t>(low), reinterpret_cast<uint64_t>(high)});
+    g_above = (high[2] > 0 && high[2] < 30 ? high[2] : 3) + 1;
+    const int32_t made = static_cast<int32_t>(host::native(0x09692FFDAAB262ACull, {kStyle, calls::two(p.x, p.y), calls::two(p.z, 0)}));  // BLIP_ADD_FOR_COORDS
+    if (made <= 0) return;
+    const uint32_t id = static_cast<uint32_t>(made);
+    host::native(0xF812ADA38B08B2CDull, {id, kBoat, 0});        // SET_BLIP_SPRITE
+    if (v) host::native(0xDDBB343E2839E45Eull, {id, v->key});   // _BLIP_SET_TEXT_BY_HASH: the boat's name
+    host::native(0x40E921D099D2C9B5ull, {id, kAlways});          // BLIP_ADD_MODIFIER
+    if (g_pulse)
+        for (const uint32_t m : kDelivered) host::native(0x40E921D099D2C9B5ull, {id, m});
+    g_pulse = false;
+    icon = made, on = boat;
+    char t[16];
+    snprintf(t, sizeof(t), "%d", made);
+    SetEnvironmentVariableA(kKept, t);
 }
 
 // The boat that is out has its berth all the while, so the game puts it there once more when the player comes back: only one may be there.

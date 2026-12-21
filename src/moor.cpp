@@ -76,11 +76,10 @@ void frame(uint8_t* base, const calls::Handle& ped, const bool (&owned)[kCount])
     g_next = GetTickCount64() + 500;
     const calls::Vec p = calls::position(ped);
     const calls::Handle in = calls::vehicleOf(ped);
-    const uint32_t out = dock::outLook();
-    // The ones put out: gone, taken by the player (then it is the one out), or far behind.
+    // The ones put out: gone, taken by the player (then it is the one out), or far behind. A boat that is out lies in its berth again once the game has cleared it away.
     for (Lying& l : g_lying) {
         if (!l.look) continue;
-        if (!calls::exists(l.boat) || l.look == out || (in && in == l.boat)) {
+        if (!calls::exists(l.boat) || (in && in == l.boat)) {  // taken: from now on it is the one out
             l = {};
             continue;
         }
@@ -91,7 +90,7 @@ void frame(uint8_t* base, const calls::Handle& ped, const bool (&owned)[kCount])
     const marinas::Marina& m = kAll[at];
     for (int i = 0; i < g_all.count; i++) {
         const owned::Vehicle& v = g_all.all[i];
-        if (!v.boat || !v.look || v.inUse() || marinas::byItem(v.garage) != at || v.look == out || lyingFor(v.look)) continue;
+        if (!v.boat || !v.look || v.inUse() || marinas::byItem(v.garage) != at || lyingFor(v.look)) continue;
         if (v.look == g_failed && GetTickCount64() < g_failedUntil) continue;
         if (hooks::withLook(v.look, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); }).a) continue;  // it is somewhere already
         const int b = berthOf(m, v.slot);

@@ -5,20 +5,26 @@
 
 namespace shops {
 
+// Each shop has a garage with its door open (seen 2026-12-21): a boat that fits stands in it on a trailer while the menu is open.
+struct Garage {
+    float x, y, floor, heading;  // where the trailer stands; heading: of its front, degrees, 0 north, turning left
+    float cx, cy, cz, tx, ty, tz;  // the camera inside, and what it looks at (chosen from pictures, 2026-12-21; the door need not show, the user)
+};
 struct Shop {
     const char* name;
     float x, y, heading;  // where the boat lies: degrees, 0 north, turning left
     float cam;            // where the camera stands: degrees from the bow, turning left
+    Garage garage;
 };
 // Measured in the game with a boat of 9 m in each.
 inline constexpr Shop kAll[] = {
-    {"Boat 'n' Spray - Lift", -6347, -6285, 290, 35},
-    {"Boat 'n' Spray - Slipway", 738, -1746, 0, 35},
-    {"Boat 'n' Spray - North Slipway", -1155, 7663, 330, 35},
-    {"Boat 'n' Spray - Piers", -6637, 3056, 45, 35},
+    {"Boat 'n' Spray - Lift", -6347, -6285, 290, 35, {-6370, -6260, 2.7f, 250, -6364, -6255, 4.6f, -6372, -6261, 3.6f}},  // Shoreman Ships Co.
+    {"Boat 'n' Spray - Slipway", 738, -1746, 0, 35, {746, -1781, 2.0f, 304, 739, -1773, 4.5f, 746, -1782, 3.0f}},  // Versal Marine
+    {"Boat 'n' Spray - North Slipway", -1155, 7663, 330, 35, {-1177.39f, 7625.59f, 2.91f, 5.3f, -1172, 7632, 4.6f, -1177.4f, 7625.6f, 3.5f}},  // Overkeel Boatyard: its own trailer's place
+    {"Boat 'n' Spray - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 4.0f, -6631, 3011, 5.3f, -6644, 3017, 4.4f}},  // Hargrove Service Co.: its own trailer's place
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
-constexpr float kRadius = 9, kSpeed = 2.5f, kGone = 25;  // m, m/s, m
+constexpr float kRadius = 22, kSpeed = 4, kGone = 40;  // m, m/s, m: a wide area in front of the shop (the user, 2026-12-21: not so far in)
 
 // The shop whose menu opens now, or -1. Once it has been open, or could not open, the boat has to leave before it opens again.
 class Gate {
@@ -38,6 +44,41 @@ public:
 private:
     bool shut_ = false;
 };
+
+// ---- the trailer a boat stands on in the garage ----
+// The game's boat trailers, and the boats it puts on them itself (measured 2026-12-21: model sizes, and how high each boat sits above its trailer).
+struct Trailer { uint64_t model; float length, top; bool jetski; };
+inline constexpr Trailer kTrailers[] = {
+    {0xB237161F01B3A9ADull, 7.35f, .30f, false},  {0x3D4C96A3B2BD14FEull, 8.78f, .44f, false}, {0x5E5E5958D4AD69D2ull, 11.40f, .41f, false},
+    {0xE9C20F736C4ECA84ull, 12.95f, .46f, false}, {0xC6046E50D9AAB079ull, 4.96f, .07f, true},
+};
+struct Pair { uint64_t boat; int trailer; float above; };
+inline constexpr Pair kPairs[] = {
+    {0x1894B0C683E7E218ull, 1, .59f},  // Squalo
+    {0xC82C4ABAAC7897A2ull, 0, .03f},  // Bombora
+    {0xE8C66FF6F335D9C2ull, 2, .12f},  // Clarion
+    {0x0AF5430C4343839Eull, 3, .20f},  // 500
+    {0x9B5FFA9D722EF2D7ull, 3, .89f},  // Rhode
+    {0x22E9AE3CD4DC5EFFull, 4, -.38f}, // Hydroblast
+};
+constexpr float kTallest = 4.6f;  // m from keel to top: a taller boat (a sailing boat's mast) does not go through the door, it stays in the water
+struct OnTrailer { int trailer = -1; float above = 0; };  // above: how much higher than the trailer's own point the boat's is
+// low, high: the boat model's lowest and highest point (z), length in m.
+constexpr OnTrailer trailerFor(uint64_t model, float length, float low, float high) {
+    for (const Pair& p : kPairs)
+        if (p.boat == model) return {p.trailer, p.above};
+    if (high - low > kTallest || length <= 0) return {};
+    const bool jetski = length < 4.5f;
+    int best = -1;
+    float off = 1;
+    for (int i = 0; i < static_cast<int>(sizeof(kTrailers) / sizeof(kTrailers[0])); i++) {
+        if (kTrailers[i].jetski != jetski) continue;
+        const float r = length / kTrailers[i].length, d = r > 1.05f ? r - 1.05f : 1.05f - r;
+        if (r >= .7f && r <= 1.3f && d < off) off = d, best = i;
+    }
+    if (best < 0) return {};
+    return {best, kTrailers[best].top - low - .9f};
+}
 
 constexpr float kWhole = .995f;  // of 1, as the game counts: below it there is something to repair
 constexpr bool damaged(float body, float engine) { return body < kWhole || engine < kWhole; }

@@ -7,6 +7,7 @@
 
 #include "boats.h"
 #include "dock.h"
+#include "game_calls.h"
 #include "game.h"
 #include "gifts.h"
 #include "listing.h"
@@ -92,6 +93,8 @@ struct Open {
     int shop = -1, handle = 0;
     Handle boat;
     float length = 9;
+    Handle trailer;      // in the garage: the trailer the boat stands on
+    float waterZ = 0;    // and where it is put back in the water
 };
 Open g_open;
 shops::Gate g_gate;
@@ -119,6 +122,71 @@ void camera() {
     if (was) host::native(0x2802AEBAB1981F49ull, {static_cast<uint64_t>(was), 0});
 }
 void hold(const Handle& v, bool on) { host::native(0x294E68AB82610485ull, {v.a, v.b, on}); }  // FREEZE_ENTITY_POSITION
+void place(const Handle& v, float x, float y, float z, float headingDeg) {
+    host::native(0xA3DF0FC3F6E71CA9ull, {v.a, v.b, calls::two(x, y), bits(z), bits(headingDeg * kDegree), 0, 0, 0});  // _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
+}
+
+// ---- the garage ----
+// The boat goes up on a trailer that fits it, in the shop's garage, the door open, seen from outside; it goes back into the water when the menu closes.
+// What stands in the garage is taken away first (the game puts a boat on a trailer of its own in some).
+bool loadModel(uint64_t model) {
+    for (int i = 0; i < 300; i++, host::wait(0)) {
+        host::native(0x9DB903CF05D701C5ull, {model, 0});  // REQUEST_MODEL
+        if (host::native(0x622A2E49ED7C4747ull, {model}) & 0xFF) return true;  // HAS_MODEL_LOADED
+    }
+    return false;
+}
+void garageCamera(const shops::Garage& g) {
+    const float x = g.cx, y = g.cy, z = g.cz;
+    const float dx = g.tx - x, dy = g.ty - y, pitch = std::atan2(g.tz - z, std::hypot(dx, dy)), yaw = std::atan2(-dx, dy);
+    const int was = g_open.handle;
+    g_open.handle = static_cast<int>(host::native(0xD81D29F467466460ull, {0x019286A9, calls::two(x, y), bits(z), bits(pitch), bits(yaw), bits(58.f), 1, 2}));  // CREATE_CAMERA_WITH_PARAMS
+    host::native(0x9EC7FF3778D6A435ull, {static_cast<uint64_t>(g_open.handle), 1});  // SET_CAM_ACTIVE
+    host::native(0x1B6BD1B0CCD7EE98ull, {1, 0, 0, 1, 0, 0});  // RENDER_SCRIPT_CAMS
+    if (was) host::native(0x2802AEBAB1981F49ull, {static_cast<uint64_t>(was), 0});
+}
+bool intoGarage(const Handle& boat) {
+    const shops::Shop& s = shops::kAll[g_open.shop];
+    const shops::Garage& g = s.garage;
+    const uint64_t model = host::native(0x6DEF2C9A2589560Cull, {boat.a, boat.b});  // GET_ENTITY_MODEL
+    alignas(16) float low[4] = {}, high[4] = {};
+    host::native(0x2FAB58182347222Aull, {model, reinterpret_cast<uint64_t>(low), reinterpret_cast<uint64_t>(high)});  // GET_MODEL_DIMENSIONS: it is loaded
+    const shops::OnTrailer t = shops::trailerFor(model, high[1] - low[1], low[2], high[2]);
+    if (t.trailer < 0) return game::logf("the boat stays in the water: no trailer fits a boat of %.1f x %.1f m", high[1] - low[1], high[2] - low[2]), false;
+    const uint64_t tm = shops::kTrailers[t.trailer].model;
+    if (!loadModel(tm)) return game::logf("the trailer did not load"), false;
+    calls::vehiclesNear(g.x, g.y, 9, [&](const Handle& h) {  // what stands in the garage: boats and boat trailers, never one the player has registered
+        if (h == boat || dock::isMine(h) || (host::native(0xCB9B2320262E3240ull, {h.a, h.b, 0x45EEBD7D}) & 0xFF)) return;  // DECOR_EXIST_ON: a registered one
+        const uint64_t m = host::native(0x6DEF2C9A2589560Cull, {h.a, h.b});
+        bool trailer = false;
+        for (const shops::Trailer& k : shops::kTrailers) trailer |= k.model == m;
+        if (trailer || dock::isBoat(h)) dock::takeAway(h);
+    });
+    const float tz = g.floor + 1.15f;  // a trailer's own point is that high above its wheels
+    if (static_cast<int32_t>(host::native(0x5649534543525631ull, {tm, calls::two(g.x, g.y), bits(tz), bits(g.heading * kDegree)})) != 1)  // VISE::_CREATE_VEHICLE
+        return game::logf("no trailer was made"), false;
+    Handle tr;
+    for (int i = 0; i < 60 && !tr; i++, host::wait(0))
+        calls::vehiclesNear(g.x, g.y, 7, [&](const Handle& h) {
+            if (!tr && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == tm) tr = h;
+        });
+    if (!tr) return game::logf("the trailer was not found"), false;
+    place(tr, g.x, g.y, tz, g.heading), hold(tr, true);
+    host::native(0x9A3497DBF63B5E2Eull, {tm});  // SET_MODEL_AS_NO_LONGER_NEEDED
+    g_open.trailer = tr;
+    const float bz = tz + t.above;
+    place(boat, g.x, g.y, bz, g.heading);
+    garageCamera(g);
+    game::logf("the boat stands on trailer %d in the garage, %.2f m above it", t.trailer, t.above);
+    return true;
+}
+void outOfGarage() {
+    if (!g_open.trailer) return;
+    const shops::Shop& s = shops::kAll[g_open.shop];
+    if (calls::exists(g_open.boat)) place(g_open.boat, s.x, s.y, g_open.waterZ, s.heading);
+    if (calls::exists(g_open.trailer)) dock::takeAway(g_open.trailer);
+    g_open.trailer = {};
+}
 void minimap(bool on) { host::native(0xA1EA197B49682366ull, {on}); }                          // _SET_SHOW_MINIMAP_OVERRIDE
 
 template <size_t N> void set(char (&to)[N], const char* s) { snprintf(to, N, "%s", s); }
@@ -205,7 +273,7 @@ void send() {
 void close() {
     if (g_open.shop < 0) return;
     emit(kState, "{\"v\":1,\"open\":false}");
-    noCamera(), minimap(true);
+    outOfGarage(), noCamera(), minimap(true);
     if (calls::exists(g_open.boat)) hold(g_open.boat, false);
     SetEnvironmentVariableA(kOpen, nullptr);
     game::logf("the player leaves %s", shops::kAll[g_open.shop].name);
@@ -224,8 +292,14 @@ void open(uint8_t* base, int at, const Handle& boat, const bool (&owned)[marinas
     g_open = {}, g_open.shop = at, g_open.boat = boat, g_open.length = lengthOf(boat);
     SetEnvironmentVariableA(kOpen, "1");
     const float z = calls::position(boat).z;
-    host::native(0xA3DF0FC3F6E71CA9ull, {boat.a, boat.b, calls::two(s.x, s.y), bits(z), bits(s.heading * kDegree), 0, 0, 0});  // _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
-    hold(boat, true), camera(), minimap(false), forget();
+    g_open.waterZ = z;
+    place(boat, s.x, s.y, z, s.heading);
+    hold(boat, true);
+    if (!intoGarage(boat)) camera();
+    char was[32];
+    snprintf(was, sizeof(was), "%d %.2f", at, z);
+    SetEnvironmentVariableA(kOpen, was);  // a reload while it is in the garage puts it back into the water
+    minimap(false), forget();
     fill(base, owned), send();
     game::logf("a boat of %.1f m is in %s", g_open.length, s.name);
 }
@@ -270,8 +344,11 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
     const Handle v = calls::vehicleOf(ped);
     if (first) {
         first = false;
-        char t[4];
+        char t[32];
         if (GetEnvironmentVariableA(kOpen, t, sizeof(t))) {  // the copy before went while a boat was in the shop
+            int at = -1;
+            float z = 0;
+            if (v && sscanf_s(t, "%d %f", &at, &z) == 2 && at >= 0 && at < shops::kCount) place(v, shops::kAll[at].x, shops::kAll[at].y, z, shops::kAll[at].heading);
             noCamera(), minimap(true), SetEnvironmentVariableA(kOpen, nullptr), g_gate.shut();
             if (v) hold(v, false);
         }
@@ -283,12 +360,11 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
         if (d.what == wire::What::row) choose(base, d, calls::inventoryOf(ped), owned);
         return;
     }
-    if (!v) return;
-    const calls::Vec p = calls::position(v);
+    const calls::Vec p = calls::position(v ? v : ped);  // far from every shop, in a boat or not: the next one may open
     bool by = false;
     for (const shops::Shop& s : shops::kAll) by |= std::hypot(s.x - p.x, s.y - p.y) < shops::kGone + 5;
     if (!by) return g_gate.open();
-    if (!dock::isBoat(v)) return;
+    if (!v || !dock::isBoat(v)) return;
     if (const int at = g_gate.ask(p.x, p.y, calls::speed(v)); at >= 0) open(base, at, v, owned);
 }
 

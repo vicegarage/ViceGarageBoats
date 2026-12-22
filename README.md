@@ -41,11 +41,12 @@ trailer that fits it, in the shop's own garage. Sailing boats and boats too big 
 
 ## Boat Hoes
 
-Your boats are in the Boat Hoes app on your phone, by marina. Request one and it is brought to the water near you, for $100. Its
+Your boats are in the Boat Hoes app on your phone, by marina. With
+[ViceGaragePics](https://github.com/vicegarage/ViceGaragePics) 0.3.2 or later installed, each has its own picture there. Request one and it is brought to the water near you, for $100. Its
 icon follows it on the map and over the boat. One boat is out at a time: when you take another, the one before goes back to its
 berth. Nothing is ordered or paid when you are not near open water.
 
-<p align="center"><img src="images/4-boat-hoes.jpg" width="800" alt="The Boat Hoes app"></p>
+<p align="center"><img src="images/4-boat-hoes.jpg" width="800" alt="The Boat Hoes app: its icon, the list with a picture of the boat, and the boat's page"></p>
 
 ## Fuel
 
@@ -74,7 +75,8 @@ Each plugin works on its own, and they work together.
 
 - ViceGarageBoats (this one): marinas, your own boats, boat shops and fuel.
 - [ViceGarage](https://github.com/vicegarage/vicegarage): four parking lots to buy for your cars.
-- [ViceGaragePics](https://github.com/vicegarage/ViceGaragePics): a picture of each of your cars in the delivery app.
+- [ViceGaragePics](https://github.com/vicegarage/ViceGaragePics): a picture of each of your cars in the delivery app, and of your boats in
+  Boat Hoes.
 
 ## Before you install
 

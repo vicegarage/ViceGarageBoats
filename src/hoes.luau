@@ -92,8 +92,10 @@ end
 
 -- ---- the look: measured on the game's own delivery app, in the kit's units (the display is 1080 high and 618 wide) ----
 -- The display shows colours much brighter than the screen does: these are linear light.
-local BLACK, CARD, EDGE, WHITE, GREY = { 1, 1, 1 }, { 4, 4, 7 }, { 215, 215, 220 }, { 215, 215, 218 }, { 105, 105, 112 }
-local PINK, INK = { 235, 22, 98 }, { 3, 1, 3 }
+-- The colours of the loading screen's picture (2026-12-22, the user): deep navy, a pink and purple sunset, teal water, sunny yellow.
+local BLACK, CARD, EDGE, WHITE, GREY = { 12, 8, 34 }, { 28, 22, 68 }, { 255, 64, 160 }, { 245, 240, 250 }, { 150, 140, 185 }
+local PINK, INK = { 255, 64, 160 }, { 12, 8, 34 }
+local YELLOW, TEAL, DUSK = { 255, 208, 80 }, { 60, 220, 225 }, { 150, 40, 140 }
 local LEFT, WIDE = 27, 564
 local TALL, STEP, SHOWN = 129, 154, 5
 
@@ -120,7 +122,7 @@ local function sign(name: string, x: number, y: number, side: number, c: any)
 end
 
 local function listPage()
-    words("My Boats", LEFT - 2, 64, 21, "bold", WHITE)
+    words("My Boats", LEFT - 2, 64, 21, "bold", YELLOW)
     local boats = state.boats
     if #boats == 0 then
         words("You have no registered boats.", LEFT, 160, 17, "plain", GREY)
@@ -131,7 +133,7 @@ local function listPage()
     for i = first, math.min(#boats, first + SHOWN) do
         local b = boats[i]
         if b.place ~= place then
-            words(tostring(b.place), LEFT - 2, y + 10, 21, "bold", WHITE, nil, WIDE)
+            words(tostring(b.place), LEFT - 2, y + 10, 21, "bold", TEAL, nil, WIDE)
             place = b.place
             y += 66
         end
@@ -146,17 +148,18 @@ end
 local function boatPage()
     local b = state.boats[at]
     Draw.rect(0, 0, 618, 118, CARD)
+    Draw.rect(0, 116, 618, 3, PINK)
     words("<", LEFT, 58, 20, "plain", WHITE)
-    words(tostring(b.name), 309, 58, 20, "bold", WHITE, "center", 420)
+    words(tostring(b.name), 309, 58, 20, "bold", YELLOW, "center", 420)
     local why = tostring(b.why or "")
     box(LEFT, 146, WIDE, 176, row == 1)
     words("Request", LEFT + 24, 180, 20, "bold", if why == "" then WHITE else GREY)
     Draw.round_rect(LEFT + WIDE - 150, 164, 128, 52, 26, BLACK)
-    words(tostring(state.price), LEFT + WIDE - 86, 181, 18, "bold", PINK, "center")
+    words(tostring(state.price), LEFT + WIDE - 86, 181, 18, "bold", YELLOW, "center")
     words(if why == "" then "Delivered to the water near you." else why, LEFT + 24, 264, 17, "plain", if why == "" then WHITE else GREY, nil, WIDE - 48)
     box(LEFT, 346, WIDE, 86, row == 2)
     words("Set Destination", LEFT + 24, 379, 20, "bold", if b.marina then WHITE else GREY)
-    Draw.shape("circle", LEFT + WIDE - 70, 366, 46, 46, PINK)
+    Draw.shape("circle", LEFT + WIDE - 70, 366, 46, 46, TEAL)
     sign(PIN, LEFT + WIDE - 47, 389, 34, INK)
 end
 
@@ -229,6 +232,10 @@ end
 
 local function paint()
     Draw.rect(0, 0, 618, 1080, BLACK)
+    if not (since < SPLASH or not state) then  -- the pages: a sunset glow at the top, as in the picture
+        Draw.shape("fade_down", 0, 0, 618, 360, DUSK, 0)
+        Draw.shape("soft", 309 - 360, -260, 720, 420, { 255, 90, 150, 0.35 })
+    end
     if since < SPLASH or not state then splash() elseif page and state.boats[at] then boatPage() else listPage() end
 end
 

@@ -39,6 +39,27 @@ inline constexpr Shop kAll[] = {
     {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 184, -6631, 3011, 5.3f, -6644, 3017, 4.4f, 6.3f, 14}},  // Hargrove Service Co.: its own trailer's place
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
+// The shops as places on the map, among the game's Pay 'n' Sprays (the user, 2026-12-22: in the map's filters and search, with what a
+// Pay 'n' Spray shows). Our own place ids, which are also the texts of their names, named by area as the game names its Pay 'n' Sprays.
+// Southwind and Port Gellhorn: the game's shops beside them say so; Tequesta and Millport: the nearest named shops, 1.2-1.7 km away.
+inline constexpr uint32_t kPlaces[] = {0x7647B5C1, 0x7647B5C2, 0x7647B5C3, 0x7647B5C4};
+inline constexpr const char* kMapNames[] = {"Rub 'n' Tug Marine - Southwind", "Rub 'n' Tug Marine - Tequesta", "Rub 'n' Tug Marine - Millport",
+                                            "Rub 'n' Tug Marine - Port Gellhorn"};
+static_assert(sizeof(kPlaces) / sizeof(kPlaces[0]) == kCount && sizeof(kMapNames) / sizeof(kMapNames[0]) == kCount);
+// What the map says about them, in place of a Pay 'n' Spray's words. The key is our own text's (joaat "vicegarageboats_shop_about").
+inline constexpr uint32_t kAboutKey = 0x2F339D60;
+// A Pay 'n' Spray's words about itself, by how far the story is (read 2026-12-22 from the game's text): ours replace them for our shops.
+inline constexpr uint32_t kSprayAbout[] = {0x5F9F969A, 0x78438F03, 0x94493FB7, 0xA68F16EC, 0x69C743F8};
+inline constexpr char kAbout[] = "Boatyard offering repairs for your boats. They also register boats and give them a berth in your nearest marina.";
+// Their own group on the map, a row of the Vehicles category beside Mod Shops and Pay 'n' Sprays (the user, 2026-12-22), and its name.
+inline constexpr uint32_t kGroup = 0x7647B5C0;  // also the text of its name, as the game's groups have
+inline constexpr char kGroupName[] = "Rub 'n' Tug Marine";
+// Which shop a place is, or -1.
+constexpr int byPlace(uint32_t place) {
+    for (int i = 0; i < kCount; i++)
+        if (kPlaces[i] == place) return i;
+    return -1;
+}
 constexpr float kRadius = 22, kSpeed = 4, kGone = 40;  // m, m/s, m: a wide area in front of the shop (the user, 2026-12-21: not so far in)
 
 // The shop whose menu opens now, or -1. Once it has been open, or could not open, the boat has to leave before it opens again.

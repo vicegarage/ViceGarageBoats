@@ -1,7 +1,11 @@
 #include "icons.h"
 
+#include <windows.h>
+
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "game.h"
@@ -9,6 +13,7 @@
 #include "marinas.h"
 #include "over.h"
 #include "rows.h"
+#include "shops.h"
 #include "where.h"
 
 namespace icons {
@@ -19,6 +24,10 @@ constexpr uint32_t kForSale = 0xE87FC040, kOwned = 0x493FE1FE, kGarage = 0x79B23
 
 struct Made { std::atomic<int32_t> id; sale::Icon icon; };  // the id is read by the game's scripts too
 Made g_made[marinas::kCount];
+std::atomic<int32_t> g_shopIcon[shops::kCount];  // the boat shops' icons: also read by the game's scripts
+std::atomic<int32_t> g_groupIcon{0};             // the icon of their group: the map takes its row's picture and name from it
+// The boat shops have a group of their own in the map's Vehicles category, and answer as the Pay 'n' Sprays and their group do.
+constexpr uint32_t kVehicles = 0xA72CADE0, kPayNSprays = 0x0CFC2E43, kGamePayNSpray = 0xBEA2814C;  // the category; that group; Pay 'n' Spray - Southwind
 
 uint64_t two(float x, float y) {
     uint32_t a, b;
@@ -34,11 +43,17 @@ int32_t (*o_iconOf)(uint32_t place, int32_t which);
 float* (*o_positionOf)(float* out, uint32_t place, uint64_t, uint64_t);
 
 int32_t hkIconOf(uint32_t place, int32_t which) {
+    if (const int shop = shops::byPlace(place); shop >= 0) return which > 0 ? 0 : g_shopIcon[shop].load();
     const int marina = marinas::byPlace(place);
     return marina < 0 ? o_iconOf(place, which) : which > 0 ? 0 : g_made[marina].id.load();  // -1: whichever it has
 }
 float* hkPositionOf(float* out, uint32_t place, uint64_t a, uint64_t b) {
     float* r = o_positionOf(out, place, a, b);
+    if (const int shop = shops::byPlace(place); shop >= 0) {
+        const shops::Shop& s = shops::kAll[shop];
+        out[0] = s.x, out[1] = s.y, out[2] = s.garage.floor, out[3] = s.x;
+        return r;
+    }
     const int marina = marinas::byPlace(place);
     if (marina < 0) return r;
     const auto& at = marinas::kAll[marina].at;
@@ -58,6 +73,16 @@ Entries* (*o_entries)(Entries* out, uint32_t group, uint8_t* found);
 Entries* hkEntries(Entries* out, uint32_t group, uint8_t* found) {  // only the game's scripts ask this
     Entries* r = o_entries(out, group, found);
     constexpr uint32_t kRoom = 64;
+    if (group == shops::kGroup) {  // the boat shops' own group: the game is asked for the Pay 'n' Sprays', and gets ours in their place
+        static Entry ours[shops::kCount];
+        r = o_entries(out, kPayNSprays, found);
+        if (!out->first || out->size != sizeof(Entry)) return r;
+        uint32_t n = 0;
+        for (int i = 0; i < shops::kCount; i++)
+            if (const shops::Shop& s = shops::kAll[i]; g_shopIcon[i]) ours[n++] = {shops::kPlaces[i], 1, 0, s.x, s.y, s.garage.floor, s.x};
+        out->first = ours, out->count = n;
+        return r;
+    }
     static Entry all[kRoom];
     if ((group != kGarages && group != kOwnedGarages) || !out->first || out->size != sizeof(Entry) || out->count > kRoom - marinas::kCount) return r;
     if (!rows::copy(all, out->first, out->count * sizeof(Entry))) return r;
@@ -71,7 +96,7 @@ Entries* hkEntries(Entries* out, uint32_t group, uint8_t* found) {  // only the 
 }
 
 // What the map asks about each of those places. The game has no such records for ours, and every garage of its own gives the
-// same answers, so for ours it is asked about one of those. All of these only read.
+// same answers, so for ours it is asked about one of those; for a boat shop, about a Pay 'n' Spray. All of these only read.
 constexpr uint32_t kGameGarage = 0x0F5C8469;
 struct Call { uint64_t* args; uint64_t* ret; int32_t argc, retc; };
 using Native = void (*)(Call*);
@@ -83,18 +108,120 @@ constexpr where::Place kAbout[] = {where::kPlaceType,
 constexpr int kAbouts = sizeof(kAbout) / sizeof(kAbout[0]), kShown = 2;
 Native o_about[kAbouts];
 template <int I> void hkAbout(Call* c) {
-    if (c->argc < 1 || c->argc > 4 || marinas::byPlace(static_cast<uint32_t>(c->args[0])) < 0) return o_about[I](c);
+    if (c->argc < 1 || c->argc > 4) return o_about[I](c);
+    const uint32_t place = static_cast<uint32_t>(c->args[0]);
+    const bool group = place == shops::kGroup, shop = group || shops::byPlace(place) >= 0;
+    if (!shop && marinas::byPlace(place) < 0) return o_about[I](c);
+    const uint32_t like = group ? kPayNSprays : shop ? kGamePayNSpray : kGameGarage;
     uint64_t args[4] = {};
     memcpy(args, c->args, c->argc * sizeof(args[0]));
-    args[0] = kGameGarage;
+    args[0] = like;
     Call ours{args, c->ret, c->argc, c->retc};
     o_about[I](&ours);
-    if (I != kShown || c->argc < 3) return;
-    uint32_t shown[3];  // the third is the text of its name: a place's own id
-    uint32_t* const out = reinterpret_cast<uint32_t*>(args[2]);
-    if (rows::copy(shown, out, sizeof(shown)) && shown[2] == kGameGarage) out[2] = static_cast<uint32_t>(c->args[0]);
+    if (!shop) {  // a marina: its name, in what the map is shown
+        uint32_t shown[3];
+        uint32_t* const out = c->argc >= 3 ? reinterpret_cast<uint32_t*>(args[2]) : nullptr;
+        if (I == kShown && out && rows::copy(shown, out, sizeof(shown)) && shown[2] == like) out[2] = place;
+        return;
+    }
+    // A boat shop or their group: in whatever the game wrote, the words of the one it is like become theirs. The group's own id is
+    // the text of its name, as the game's are ("Pay 'n' Sprays" is 0CFC2E43, and 8CB0CA9B too); a shop's is its id, and our words about it.
+    for (int k = 1; k < c->argc; k++) {
+        constexpr int kWords = 16;
+        uint32_t w[kWords];
+        uint32_t* const out = reinterpret_cast<uint32_t*>(args[k]);
+        if (args[k] < 0x10000 || args[k] >= 0x800000000000ull || !rows::copy(w, out, sizeof(w))) continue;
+        for (int i = 0; i < kWords; i++) {
+            if (group && (w[i] == kPayNSprays || w[i] == 0x8CB0CA9B)) out[i] = shops::kGroup;
+            if (!group && w[i] == like) out[i] = place;
+            if (!group)
+                for (const uint32_t say : shops::kSprayAbout)
+                    if (w[i] == say) out[i] = shops::kAboutKey;
+        }
+    }
 }
 constexpr Native kOurs[kAbouts] = {&hkAbout<0>, &hkAbout<1>, &hkAbout<2>, &hkAbout<3>, &hkAbout<4>};
+
+// The map's questions about a group or place by its id, from its scripts. For the boat shops' group and the shops, the game is asked
+// about the Pay 'n' Sprays' group or one of their shops; the answers are its own, but for names and icons.
+// The first argument is the id in its low 32 bits.
+uint32_t idOf(const Call* c) { return c->argc >= 1 ? static_cast<uint32_t>(c->args[0]) : 0; }
+void askAs(Native o, Call* c, uint32_t as) {
+    uint64_t args[4] = {};
+    memcpy(args, c->args, (c->argc < 4 ? c->argc : 4) * sizeof(args[0]));
+    args[0] = as;
+    Call ours{args, c->ret, c->argc, c->retc};
+    o(&ours);
+}
+uint32_t likeOf(uint32_t id) { return id == shops::kGroup ? kPayNSprays : shops::byPlace(id) >= 0 ? kGamePayNSpray : 0; }
+// Asked as the one it is like; in what the game wrote back, that one's id becomes ours (an id is also the text of a name).
+void askSwapped(Native o, Call* c) {
+    const uint32_t id = idOf(c), like = likeOf(id);
+    if (!like) return o(c);
+    uint64_t args[4] = {};
+    memcpy(args, c->args, (c->argc < 4 ? c->argc : 4) * sizeof(args[0]));
+    args[0] = like;
+    Call ours{args, c->ret, c->argc, c->retc};
+    o(&ours);
+    for (int k = 1; k < c->argc && k < 4; k++) {
+        uint32_t w[12];
+        uint32_t* const out = reinterpret_cast<uint32_t*>(args[k]);
+        if (args[k] < 0x10000 || args[k] >= 0x800000000000ull || !rows::copy(w, out, sizeof(w))) continue;
+        for (int i = 0; i < 12; i++)
+            if (w[i] == like || (id == shops::kGroup && w[i] == 0x8CB0CA9B)) out[i] = id;
+    }
+}
+
+// The groups in a category: an object of the game's with the ids in it (seen 2026-12-22: +8 count, +0xC room, +0x10 size 4, from +0x28
+// the ids). It is the game's own list, kept: writing ours into it made the game stop (seen 2026-12-22). The map's script gets a copy
+// with ours behind the Vehicles' own groups.
+Native o_members;
+void hkMembers(Call* c) {
+    o_members(c);
+    if (idOf(c) != kVehicles || c->argc > 4 || !c->ret || !c->ret[0]) return;
+    constexpr uint32_t kMost = 24;
+    alignas(16) static uint8_t copy[0x28 + 4 * kMost];
+    const uint8_t* const list = reinterpret_cast<const uint8_t*>(c->ret[0]);
+    uint32_t head[3];
+    if (!rows::copy(head, list + 8, sizeof(head)) || head[2] != 4 || head[0] > head[1] || head[0] >= kMost) return;
+    if (!rows::copy(copy, list, 0x28 + 4 * head[0])) return;
+    uint32_t* const ids = reinterpret_cast<uint32_t*>(copy + 0x28);
+    for (uint32_t i = 0; i < head[0]; i++)
+        if (ids[i] == shops::kGroup) return;
+    ids[head[0]] = shops::kGroup;
+    const uint32_t n = head[0] + 1;
+    memcpy(copy + 8, &n, 4), memcpy(copy + 0xC, &n, 4);
+    c->ret[0] = reinterpret_cast<uint64_t>(copy);
+}
+// Where a group or place is; whether it is discovered or new: as the one it is like.
+Native o_coords, o_discovered, o_unseen;
+void hkCoords(Call* c) { askSwapped(o_coords, c); }
+void hkDiscovered(Call* c) { const uint32_t like = likeOf(idOf(c)); like ? askAs(o_discovered, c, like) : o_discovered(c); }
+void hkUnseen(Call* c) { const uint32_t like = likeOf(idOf(c)); like ? askAs(o_unseen, c, like) : o_unseen(c); }
+// The icon of a group or place: ours.
+Native o_blipFor;
+void hkBlipFor(Call* c) {
+    const uint32_t id = idOf(c);
+    const int shop = shops::byPlace(id);
+    if ((id != shops::kGroup && shop < 0) || !c->ret) return o_blipFor(c);
+    const int32_t icon = id == shops::kGroup ? g_groupIcon.load() : g_shopIcon[shop].load();
+    if (!icon) return o_blipFor(c);
+    c->ret[0] = static_cast<uint32_t>(icon);
+}
+// The place the map shows: it says so when it highlights one and when one has been looked at. names.cpp asks it.
+std::atomic<uint32_t> g_focus{0};
+Native o_highlight, o_viewed;
+void hkHighlight(Call* c) { g_focus = idOf(c), o_highlight(c); }
+void hkViewed(Call* c) { g_focus = idOf(c), o_viewed(c); }
+// The text of a group's or place's name.
+Native o_nameHash;
+void hkNameHash(Call* c) {
+    const uint32_t id = idOf(c), like = likeOf(id);
+    if (!like || c->argc < 2) return o_nameHash(c);
+    askAs(o_nameHash, c, like);
+    uint32_t* const out = reinterpret_cast<uint32_t*>(c->args[1]);
+    if (c->ret && (c->ret[0] & 0xFF)) out[0] = id;  // the id is the text of its name
+}
 
 // The way from a place up to the top of the map's groups, the place itself first: the map opens the groups on it one by one.
 // Ours are in no group, so theirs is the way of one of the game's garages, with our place at its start: of one the player owns
@@ -122,6 +249,13 @@ uint32_t likeOurs(bool owned) {
     return kGameGarage;
 }
 bool hkPath(const uint32_t* place, Path* out) {  // one caller: the native the map's script asks
+    if (const int shop = shops::byPlace(*place); shop >= 0 && g_shopIcon[shop]) {  // a boat shop: the way of a Pay 'n' Spray
+        const uint32_t ours = *place;
+        const bool r = o_path(&kGamePayNSpray, out);
+        if (out->count && out->at) out->at[0] = ours;
+        if (out->count > 1 && out->at && out->at[1] == kPayNSprays) out->at[1] = shops::kGroup;
+        return r;
+    }
     const int marina = marinas::byPlace(*place);
     if (marina < 0 || !g_made[marina].id) return o_path(place, out);
     const uint32_t ours = *place;
@@ -138,8 +272,20 @@ const char* onMap() {
     for (int i = 0; i < kAbouts; i++)
         if (const char* why = host::hook(where::rva(kAbout[i]), reinterpret_cast<void*>(kOurs[i]), reinterpret_cast<void**>(&o_about[i]))) return why;
     if (const char* why = over::hook(where::rva(where::kEntries), &hkEntries, &o_entries)) return why;
+    const struct { where::Place at; Native ours; Native* theirs; } natives[] = {{where::kLocationCoords, &hkCoords, &o_coords},
+                                                                              {where::kLocationDiscovered, &hkDiscovered, &o_discovered},
+                                                                              {where::kLocationUnseen, &hkUnseen, &o_unseen},
+                                                                              {where::kBlipForLocation, &hkBlipFor, &o_blipFor},
+                                                                              {where::kLocationNameHash, &hkNameHash, &o_nameHash},
+                                                                              {where::kHighlightLocation, &hkHighlight, &o_highlight},
+                                                                              {where::kViewedLocation, &hkViewed, &o_viewed},
+                                                                              {where::kGroupMembers, &hkMembers, &o_members}};  // last: then the group is seen
+    for (const auto& n : natives)
+        if (const char* why = host::hook(where::rva(n.at), reinterpret_cast<void*>(n.ours), reinterpret_cast<void**>(n.theirs))) return why;
     return over::hook(where::rva(where::kPath), &hkPath, &o_path);  // last: the map looks for ours only when the rest is in
 }
+
+uint32_t focus() { return g_focus; }
 
 const char* answer() {
     const char* why = over::hook(where::rva(where::kIconOf), &hkIconOf, &o_iconOf);
@@ -165,6 +311,48 @@ void keep(int marina, sale::Icon icon) {
     host::native(0xF812ADA38B08B2CDull, {id, kGarage, 0});  // SET_BLIP_SPRITE
     host::native(0xDDBB343E2839E45Eull, {id, l.place});     // _BLIP_SET_TEXT_BY_HASH: the marina's name
     m.id = made;
+}
+
+// The boat shops' icons: the game drops icons when a save is loaded, so each one is looked for now and then and made again when it is gone.
+// The ids are kept where the next copy of the mod finds them after a hot reload, so that it does not add a second set.
+void keepShops() {
+    // The shops' icons have the style of the game's mod shops: those of its Pay 'n' Sprays are not drawn for ours (seen 2026-12-22).
+    // The group's icon has that style, so that it is not drawn on the map: the map's list takes the group's picture and name from it.
+    constexpr uint32_t kShopStyle = 0x87F0F086, kGroupStyle = 0x21EF9AE7;
+    constexpr uint32_t kSprite = 0xB3C891A9;  // blip_store_mod_boat: the anchor in the game's texture set "blips"
+    constexpr char kKept[] = "ViceGarageBoats-shopicons";
+    constexpr int kIcons = shops::kCount + 1;  // the shops', then the group's
+    std::atomic<int32_t>* const ids[kIcons] = {&g_shopIcon[0], &g_shopIcon[1], &g_shopIcon[2], &g_shopIcon[3], &g_groupIcon};
+    static_assert(shops::kCount == 4);
+    static bool read = false;
+    static DWORD at = 0;
+    if (!read) {
+        read = true;
+        char t[96] = "";
+        if (GetEnvironmentVariableA(kKept, t, sizeof(t))) {
+            char* p = t;
+            for (std::atomic<int32_t>* id : ids) *id = static_cast<int32_t>(strtol(p, &p, 10));
+        }
+    }
+    const DWORD now = GetTickCount();
+    if (now - at < 1000) return;  // once a second is soon enough after a load
+    at = now;
+    bool changed = false;
+    for (int i = 0; i < kIcons; i++) {
+        if (*ids[i] > 0 && exists(*ids[i])) continue;
+        const shops::Shop& s = shops::kAll[i < shops::kCount ? i : 0];
+        const bool group = i == shops::kCount;
+        const int32_t made = static_cast<int32_t>(host::native(0x09692FFDAAB262ACull, {group ? kGroupStyle : kShopStyle, two(s.x, s.y), two(s.garage.floor, 0)}));  // BLIP_ADD_FOR_COORDS
+        *ids[i] = made > 0 ? made : 0, changed = true;
+        if (made <= 0) continue;
+        host::native(0xF812ADA38B08B2CDull, {static_cast<uint32_t>(made), kSprite, 0});  // SET_BLIP_SPRITE
+        host::native(0xDDBB343E2839E45Eull, {static_cast<uint32_t>(made), group ? shops::kGroup : shops::kPlaces[i]});  // _BLIP_SET_TEXT_BY_HASH: names.cpp's
+    }
+    if (!changed) return;
+    char t[96];
+    int n = 0;
+    for (const std::atomic<int32_t>* id : ids) n += snprintf(t + n, sizeof(t) - n, "%d ", id->load());
+    SetEnvironmentVariableA(kKept, t);
 }
 
 }  // namespace icons

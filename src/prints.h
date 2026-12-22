@@ -4,7 +4,7 @@
 #include "find.h"
 
 namespace where {
-enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kPlaces };
+enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kGroupMembers, kLocationTypeData, kLocationCoords, kBlipForLocation, kLocationNameHash, kLocationDiscovered, kSetLocations, kLocationEntryCount, kLocationUnseen, kHighlightLocation, kViewedLocation, kPlaces };
 constexpr find::Print kPrints[] = {
     {0x4C, 0x4C, 0xAD306D49FFB58B16ull},
     {0xF03, 0xF03, 0xD9404969FD84BE12ull},
@@ -51,6 +51,17 @@ constexpr find::Print kPrints[] = {
     {0x1CA, 0x1CA, 0xB357DC1CB83C60C9ull},
     {0x247, 0x2E, 0x8E8DADAF33676664ull},
     {0x5E, 0x5E, 0x356BB82AD96700E8ull},
+    {0x4F, 0x4F, 0xE9119004B4F5E3CDull},
+    {0x56, 0x56, 0x8170983A2980B72Cull},
+    {0x56, 0x56, 0x6300E2E6C79862DFull},
+    {0x51, 0x51, 0x03D224046AFFA53Eull},
+    {0x56, 0x56, 0x76FF1F2F9BD5CCBBull},
+    {0x52, 0x52, 0x19806B7155A7E08Bull},
+    {0x4F, 0x4F, 0x77E9CB00FF6CBEEAull},
+    {0x56, 0x56, 0xFD3496347E9AC9A9ull},
+    {0x52, 0x52, 0xEC7F94726FA43BB3ull},
+    {0x48, 0x48, 0xAA03D6BF6D590A4Bull},
+    {0x48, 0x48, 0xCBCCCFDEC7769366ull},
 };
 constexpr find::From kFrom[kPlaces] = {
     {0, 0x0},  // ScriptName
@@ -99,6 +110,17 @@ constexpr find::From kFrom[kPlaces] = {
     {42, 0xA1},  // Pin
     {43, 0x0},  // Unpin
     {44, 0x4F},  // PresetBack
+    {45, 0x0},  // GroupMembers
+    {46, 0x0},  // LocationTypeData
+    {47, 0x0},  // LocationCoords
+    {48, 0x0},  // BlipForLocation
+    {49, 0x0},  // LocationNameHash
+    {50, 0x0},  // LocationDiscovered
+    {51, 0x0},  // SetLocations
+    {52, 0x0},  // LocationEntryCount
+    {53, 0x0},  // LocationUnseen
+    {54, 0x0},  // HighlightLocation
+    {55, 0x0},  // ViewedLocation
 };
 constexpr int kPrintCount = sizeof(kPrints) / sizeof(kPrints[0]);
 }  // namespace where

@@ -269,6 +269,7 @@ void script() {
         const bool playing = calls::exists(ped) && tables::placesIn();
         if (playing) at.letGo(ped), dock::left(), dock::keepIcon(), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
         if (playing && gate.settled()) shop::frame(g_base, ped, owned), moor::frame(g_base, ped, owned);  // not before it is certain what the player owns
+        if (playing && gate.settled()) icons::keepShops();
         if (now < look) continue;
         look = now + 250;
         if (playing) {

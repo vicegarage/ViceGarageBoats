@@ -95,6 +95,8 @@ struct Open {
     float length = 9;
     Handle trailer;      // in the garage: the trailer the boat stands on
     float waterZ = 0;    // and where it is put back in the water
+    bool marked = false; // and the garage's mark that it is the player's, taken off meanwhile
+    uint64_t mark = 0;
 };
 Open g_open;
 shops::Gate g_gate;
@@ -146,12 +148,32 @@ void garageCamera(const shops::Garage& g) {
     if (was) host::native(0x2802AEBAB1981F49ull, {static_cast<uint64_t>(was), 0});
 }
 // The game takes the driver off the seat when the boat is set somewhere else, and one standing on the trailer goes wherever the trailer is taken.
-// In the garage the player is not seen (the user, 2026-12-21: nobody has to be on the boat), but stays at the wheel.
-void atTheWheel(const Handle& boat, bool seen) {
+// The player is put back at the wheel when the boat is back in the water.
+void atTheWheel(const Handle& boat) {
     const Handle ped = calls::player();
     if (!calls::exists(ped) || !calls::exists(boat)) return;
     host::native(0x61E3F9C208A4F29Dull, {ped.a, ped.b, boat.a, boat.b, 0xFFFFFFFFFFFFFFFFull});  // SET_PED_INTO_VEHICLE: the driver's seat
-    host::native(0x37B27ED0E86B4B03ull, {ped.a, ped.b, seen});  // SET_ENTITY_VISIBLE
+}
+// While the boat is in the garage the player is out of it, unseen and held where the boat lay (the user, 2026-12-21: nobody has to be on the
+// boat). With its driver in it the trailer took the boat as its load, and nothing untied them.
+// The game puts a boat that is the player's (driven by the player, or with the garage's mark that it is the player's: decor 45EEBD7D) onto a trailer
+// under it as its load, and nothing takes it off again (2026-12-21). In the garage the boat has neither; the mark goes back in the water.
+constexpr uint32_t kMark = 0x45EEBD7D;
+void unmark(const Handle& b) {
+    if (!(host::native(0xCB9B2320262E3240ull, {b.a, b.b, kMark}) & 0xFF)) return;  // DECOR_EXIST_ON
+    g_open.mark = host::native(0x889D0264BB249D8Dull, {b.a, b.b, kMark}), g_open.marked = true;  // DECOR_GET_INT
+    host::native(0x85F775E2D4580A78ull, {b.a, b.b, kMark});  // DECOR_REMOVE
+}
+void remark(const Handle& b) {
+    if (g_open.marked && calls::exists(b)) host::native(0xAD59F6F01770B280ull, {b.a, b.b, kMark, g_open.mark});  // DECOR_SET_INT
+    g_open.marked = false;
+}
+void aside(bool on, float x, float y, float z) {
+    const Handle ped = calls::player();
+    if (!calls::exists(ped)) return;
+    if (on) host::native(0x53E25C7ADC65CCAEull, {ped.a, ped.b, calls::two(x, y), bits(z), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET: out of the boat
+    host::native(0x37B27ED0E86B4B03ull, {ped.a, ped.b, !on});  // SET_ENTITY_VISIBLE
+    hold(ped, on);
 }
 // The trailer takes the boat on it as its load, and nothing unties them (2026-12-21: DETACH_ENTITY, the trailer and carrier calls); only VISE's
 // script, which made it, may delete it, and VISE has no call for that. A frozen trailer does not pull the boat (it stayed in the water, also with
@@ -170,6 +192,22 @@ void dropTrailer(const Handle& t) {
         if (to == t) return game::logf("the player's boat hangs on this trailer: it stays");
     }
     dock::takeAway(t);
+}
+// What hangs on a trailer (the game's own boat on its own trailer) is hidden: it cannot be taken off.
+Handle loadOf(const Handle& tr, float x, float y) {
+    Handle load;
+    calls::vehiclesNear(x, y, 8, [&](const Handle& h) {
+        if (load || h == tr) return;
+        Handle to;
+        to.a = host::native(0x75A99B7EA928EC77ull, {h.a, h.b}, &to.b);  // GET_ENTITY_ATTACHED_TO
+        if (to == tr) load = h;
+    });
+    return load;
+}
+void unseen(const Handle& h) {
+    host::native(0x37B27ED0E86B4B03ull, {h.a, h.b, 0});  // SET_ENTITY_VISIBLE
+    host::native(0xF6BAC47309907DF6ull, {h.a, h.b, 0, 0});  // SET_ENTITY_COLLISION
+    hold(h, true);
 }
 bool intoGarage(const Handle& boat) {
     const shops::Shop& s = shops::kAll[g_open.shop];
@@ -190,8 +228,9 @@ bool intoGarage(const Handle& boat) {
     calls::vehiclesNear(g.x, g.y, 7, [&](const Handle& h) {
         if (!tr && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == tm && atSpot(h)) tr = h;
     });
+    const Handle held = tr ? loadOf(tr, g.x, g.y) : Handle{};
     calls::vehiclesNear(g.x, g.y, 9, [&](const Handle& h) {  // what else stands in the garage: boats and boat trailers, never one the player has registered
-        if (h == boat || h == tr || dock::isMine(h) || (host::native(0xCB9B2320262E3240ull, {h.a, h.b, 0x45EEBD7D}) & 0xFF)) return;  // DECOR_EXIST_ON: a registered one
+        if (h == boat || h == tr || h == held || dock::isMine(h) || (host::native(0xCB9B2320262E3240ull, {h.a, h.b, 0x45EEBD7D}) & 0xFF)) return;  // DECOR_EXIST_ON: a registered one
         const uint64_t m = host::native(0x6DEF2C9A2589560Cull, {h.a, h.b});
         bool trailer = false;
         for (const shops::Trailer& k : shops::kTrailers) trailer |= k.model == m;
@@ -211,16 +250,16 @@ bool intoGarage(const Handle& boat) {
     host::native(0x9A3497DBF63B5E2Eull, {tm});  // SET_MODEL_AS_NO_LONGER_NEEDED
     g_open.trailer = tr;
     const float bz = tz + t.above;
+    if (const Handle l = loadOf(tr, g.x, g.y)) unseen(l);
+    aside(true, s.x, s.y, g_open.waterZ + 1), unmark(boat);
     host::native(0x7DDC3C721FC840F9ull, {boat.a, boat.b, tr.a, tr.b, 0});  // SET_ENTITY_NO_COLLISION_ENTITY: the two do not push each other
-    place(boat, g.x, g.y, bz, g.heading), atTheWheel(boat, false);
+    place(boat, g.x, g.y, bz, g.heading);
     garageCamera(g);
-    game::logf("the boat stands on trailer %d in the garage, %.2f m above it", t.trailer, t.above);
+    game::logf("the boat stands on trailer %d in the garage, %.2f m above it%s", t.trailer, t.above,
+        (host::native(0x40A63F48119529C5ull, {boat.a, boat.b}) & 0xFF) ? ", and it is tied to something" : "");  // IS_ENTITY_ATTACHED
     return true;
 }
-void seen() {
-    const Handle ped = calls::player();
-    if (calls::exists(ped)) host::native(0x37B27ED0E86B4B03ull, {ped.a, ped.b, 1});  // SET_ENTITY_VISIBLE
-}
+void seen() { aside(false, 0, 0, 0); }
 void outOfGarage() {
     if (!g_open.trailer) return;
     const shops::Shop& s = shops::kAll[g_open.shop];
@@ -229,7 +268,8 @@ void outOfGarage() {
     host::wait(0);
     g_open.trailer = {};  // it stays, frozen: see dropTrailer
     seen();
-    if (calls::exists(b)) hold(b, false), atTheWheel(b, true);
+    remark(b);
+    if (calls::exists(b)) hold(b, false), atTheWheel(b);
 }
 void minimap(bool on) { host::native(0xA1EA197B49682366ull, {on}); }                          // _SET_SHOW_MINIMAP_OVERRIDE
 
@@ -362,7 +402,10 @@ void choose(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&o
             host::native(0x562E51A9867EED7Dull, {g_open.boat.a, g_open.boat.b});  // SET_VEHICLE_FIXED
             game::logf("repaired for $%u", cost);
         } else host::subtitle("The boat could not be repaired.");
-    } else if (!strcmp(d.id, "register") && !dock::enroll(base, g_open.boat, inventory, owned)) host::subtitle("The boat could not be registered.");
+    } else if (!strcmp(d.id, "register")) {
+        if (!dock::enroll(base, g_open.boat, inventory, owned)) host::subtitle("The boat could not be registered.");
+        else if (g_open.trailer) unmark(g_open.boat);  // now it has the mark: off again while it is in the garage
+    }
     fill(base, owned), send();
 }
 
@@ -398,7 +441,7 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
         }
     }
     if (g_open.shop >= 0) {
-        if (!calls::exists(g_open.boat) || !(v == g_open.boat)) return close();
+        if (!calls::exists(g_open.boat) || (!g_open.trailer && !(v == g_open.boat))) return close();
         const wire::Do d = next();
         if (d.what == wire::What::exit) return close();
         if (d.what == wire::What::row) choose(base, d, calls::inventoryOf(ped), owned);

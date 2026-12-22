@@ -4,4 +4,4 @@
 // The Boat Hoes tile (hoes.h) and its icon.
 203 RCDATA "hoes.luau"
 204 RCDATA "hoes_icon.png"
-205 RCDATA "hoes_splash.png"  // its loading screen: the girls bringing a boat, with the name and line in it (the user's picture, 2026-12-22)
+205 RCDATA "hoes_splash.png"  // its loading screen, with the name and line in it (the user's pictures, both, 2026-12-22)

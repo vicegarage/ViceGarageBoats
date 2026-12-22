@@ -26,8 +26,18 @@ local page, row = false, 1   -- a boat's own page, and the row chosen on it
 local since = 0.0            -- seconds since the app was opened
 local hold = 0.0             -- the phone gets its buttons back this long after we close, so our Back does not close the phone too
 local ordered: string? = nil -- the plugin's count of orders taken; when it changes the app closes and puts the phone away
+local have: { [string]: boolean } = {} -- the boats ViceGaragePics has a picture of; empty without that mod, and all is drawn as before
+local askedPics, answered = 0.0, true
 local putAway = 0            -- frames left of pressing the phone's Back for the player (as the game's delivery app puts the phone away)
 
+-- ViceGaragePics, when it is installed, answers with those of our boats it has a picture of (its share.h).
+local function askPictures()
+    local ids = {}
+    for _, b in ipairs(state.boats) do table.insert(ids, tostring(b.id)) end
+    if not answered then have = {} end -- the mod is gone, and its pictures with it
+    answered = false
+    if #ids > 0 then ev.emit("vicegarage.pictures.ask", { v = 1, ids = table.concat(ids, " ") }) end
+end
 local function send(what: string, id: string?) ev.emit("vicegarage.boathoes.do", { v = V, what = what, id = id or "" }) end
 
 -- ---- the display of the phone in the hand ----
@@ -121,6 +131,13 @@ local function sign(name: string, x: number, y: number, side: number, c: any)
     if ok and there == true then Draw.image({ key = BLIPS, name = name }, x - side / 2, y - side / 2, side, side, c) end
 end
 
+-- The boat's own picture, 352 x 208, as high as h; false when there is none.
+local function photo(b: any, x: number, y: number, h: number): boolean
+    if not have[tostring(b.id)] then return false end
+    Draw.image({ key = BLIPS, name = "vicegarage_" .. string.lower(tostring(b.id)) }, x, y, h * 352 / 208, h, { 255, 255, 255 })
+    return true
+end
+
 local function listPage()
     words("My Boats", LEFT - 2, 64, 21, "bold", YELLOW)
     local boats = state.boats
@@ -139,8 +156,9 @@ local function listPage()
         end
         if y > 1080 then break end
         box(LEFT, y, WIDE, TALL, i == at)
-        sign(SPEEDBOAT, LEFT + 62, y + TALL / 2, 84, PINK)
-        words(tostring(b.name), LEFT + 122, y + TALL / 2 - 10, 20, "bold", WHITE, nil, WIDE - 150)
+        local text = 122
+        if photo(b, LEFT + 10, y + 6, TALL - 12) then text = 224 else sign(SPEEDBOAT, LEFT + 62, y + TALL / 2, 84, PINK) end
+        words(tostring(b.name), LEFT + text, y + TALL / 2 - 10, 20, "bold", WHITE, nil, WIDE - text - 28)
         y += STEP
     end
 end
@@ -152,15 +170,16 @@ local function boatPage()
     words("<", LEFT, 58, 20, "plain", WHITE)
     words(tostring(b.name), 309, 58, 20, "bold", YELLOW, "center", 420)
     local why = tostring(b.why or "")
-    box(LEFT, 146, WIDE, 176, row == 1)
-    words("Request", LEFT + 24, 180, 20, "bold", if why == "" then WHITE else GREY)
-    Draw.round_rect(LEFT + WIDE - 150, 164, 128, 52, 26, BLACK)
-    words(tostring(state.price), LEFT + WIDE - 86, 181, 18, "bold", YELLOW, "center")
-    words(if why == "" then "Delivered to the water near you." else why, LEFT + 24, 264, 17, "plain", if why == "" then WHITE else GREY, nil, WIDE - 48)
-    box(LEFT, 346, WIDE, 86, row == 2)
-    words("Set Destination", LEFT + 24, 379, 20, "bold", if b.marina then WHITE else GREY)
-    Draw.shape("circle", LEFT + WIDE - 70, 366, 46, 46, TEAL)
-    sign(PIN, LEFT + WIDE - 47, 389, 34, INK)
+    local d = if photo(b, 309 - 220, 138, 260) then 268 else 0 -- how far the lines go down for the picture
+    box(LEFT, 146 + d, WIDE, 176, row == 1)
+    words("Request", LEFT + 24, 180 + d, 20, "bold", if why == "" then WHITE else GREY)
+    Draw.round_rect(LEFT + WIDE - 150, 164 + d, 128, 52, 26, BLACK)
+    words(tostring(state.price), LEFT + WIDE - 86, 181 + d, 18, "bold", YELLOW, "center")
+    words(if why == "" then "Delivered to the water near you." else why, LEFT + 24, 264 + d, 17, "plain", if why == "" then WHITE else GREY, nil, WIDE - 48)
+    box(LEFT, 346 + d, WIDE, 86, row == 2)
+    words("Set Destination", LEFT + 24, 379 + d, 20, "bold", if b.marina then WHITE else GREY)
+    Draw.shape("circle", LEFT + WIDE - 70, 366 + d, 46, 46, TEAL)
+    sign(PIN, LEFT + WIDE - 47, 389 + d, 34, INK)
 end
 
 -- The loading screen: the mod's picture (the girls bringing a boat, with the app's name and line in it) and the bar; without the picture
@@ -286,6 +305,12 @@ ev.on("vicegarage.boathoes.state", function(p: any)
     end
 end)
 
+ev.on("vicegarage.pictures.have", function(p: any)
+    if type(p) ~= "table" or type(p.ids) ~= "string" then return end
+    have, answered = {}, true
+    for id in string.gmatch(p.ids, "%x+") do have[id] = true end
+end)
+
 vise.on_tick(function(dt: number)
     local g = (vise :: any).gameui
     if type(g) ~= "table" or not g.available() then return end
@@ -309,6 +334,7 @@ vise.on_tick(function(dt: number)
     local pressed = g.phone.app_poll(app) == app
     if pressed and not open and hold <= 0 then
         open, page, at, first, since, state, asked = true, false, 1, 1, 0.0, nil, 0.0
+        have, askedPics, answered = {}, 0.0, true
         Input.poll(dt)
         Input.settle()
         say("opened")
@@ -329,6 +355,8 @@ vise.on_tick(function(dt: number)
     since += dt
     asked -= dt
     if asked <= 0 then asked = 0.5 send("open") end  -- the price and the refusal follow what happens around the player
+    askedPics -= dt
+    if state and askedPics <= 0 then askedPics = 2 askPictures() end  -- a picture may be made meanwhile, or the mod be taken away
     Input.poll(dt)
     buttons()
     if not open then return end

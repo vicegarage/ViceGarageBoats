@@ -18,10 +18,10 @@ struct Shop {
 };
 // Measured in the game with a boat of 9 m in each.
 inline constexpr Shop kAll[] = {
-    {"Boat 'n' Spray - Lift", -6347, -6285, 290, 35, {-6370, -6260, 2.7f, 250, -6364, -6255, 4.6f, -6372, -6261, 3.6f}},  // Shoreman Ships Co.
-    {"Boat 'n' Spray - Slipway", 738, -1746, 0, 35, {746, -1781, 2.0f, 45, 752.5f, -1775.5f, 4.4f, 747.1f, -1783.1f, 3.2f}},  // Versal Marine
-    {"Boat 'n' Spray - North Slipway", -1155, 7663, 330, 35, {-1177.39f, 7625.59f, 2.91f, 5.3f, -1172, 7632, 4.6f, -1177.4f, 7625.6f, 3.5f}},  // Overkeel Boatyard: its own trailer's place
-    {"Boat 'n' Spray - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 4.0f, -6631, 3011, 5.3f, -6644, 3017, 4.4f}},  // Hargrove Service Co.: its own trailer's place
+    {"Rub 'n' Tug Marine - Lift", -6347, -6285, 290, 35, {-6370, -6260, 2.7f, 250, -6364, -6255, 4.6f, -6372, -6261, 3.6f}},  // Shoreman Ships Co.
+    {"Rub 'n' Tug Marine - Slipway", 738, -1746, 0, 35, {746, -1781, 2.0f, 45, 752.5f, -1775.5f, 4.4f, 747.1f, -1783.1f, 3.2f}},  // Versal Marine
+    {"Rub 'n' Tug Marine - North Slipway", -1155, 7663, 330, 35, {-1177.39f, 7625.59f, 2.91f, 5.3f, -1172, 7632, 4.6f, -1177.4f, 7625.6f, 3.5f}},  // Overkeel Boatyard: its own trailer's place
+    {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 4.0f, -6631, 3011, 5.3f, -6644, 3017, 4.4f}},  // Hargrove Service Co.: its own trailer's place
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
 constexpr float kRadius = 22, kSpeed = 4, kGone = 40;  // m, m/s, m: a wide area in front of the shop (the user, 2026-12-21: not so far in)

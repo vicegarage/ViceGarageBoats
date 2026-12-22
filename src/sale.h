@@ -34,6 +34,8 @@ constexpr uint32_t kMostPercent = 400, kPercentStep = 25;
 constexpr uint32_t kMostDollars = 10000000;
 // The next price up (way 1) or down (-1) in the menu: round numbers, in bigger steps the higher it is.
 uint32_t otherPrice(uint32_t dollars, int way);
+// Where a price stands on the app's slider, 0..10.
+int32_t pricePlace(uint32_t dollars);
 
 // The marina whose boats should be out, for a player at x, y: within 200 m of a berth, then until 230 m away. before: the answer so far.
 int nearBy(float x, float y, int before);

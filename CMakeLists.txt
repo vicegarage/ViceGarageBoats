@@ -17,7 +17,7 @@ add_library(ViceGarageBoats SHARED
   src/marina.cpp src/dock.cpp src/shop.cpp src/shop.rc src/script_file.cpp src/hoes.cpp src/bring.cpp src/delivery.cpp src/fuel.cpp src/fuel_rules.cpp src/tables.cpp src/hooks.cpp src/owned.cpp src/gifts.cpp src/listing.cpp src/names.cpp src/icons.cpp
   src/pictures.cpp src/pictures.rc src/paint.cpp src/made.cpp src/moor.cpp
   src/boat_rules.cpp src/sale.cpp src/find.cpp src/where.cpp src/settings.cpp src/property_rules.cpp
-  src/menu.cpp src/family.cpp src/family_page.cpp)
+  src/menu.cpp src/family.cpp src/app.rc)
 target_include_directories(ViceGarageBoats PRIVATE
   src
   external/vise/include)

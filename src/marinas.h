@@ -113,6 +113,19 @@ constexpr int byItem(uint32_t item) {
         if (kAll[i].item == item) return i;
     return -1;
 }
+// The line under a marina's name in the realty app: its part of the map and its berths ("Bayside - 4 small and 1 medium berth"), a text of
+// ours, as the game's line for spots says "Parking Spots" for every property (the user, 2026-12-21: marinas should say berths).
+constexpr uint32_t berthsKey(int marina) {
+    char s[] = "vgb_marina_berths_0";
+    s[18] = static_cast<char>('0' + marina);
+    return textKey(s);
+}
+inline constexpr const char* kRegionWords[] = {"Port Gellhorn", "Bayside", "Ocean Beach", "Tequesta Retreat"};
+constexpr int byBerthsKey(uint32_t key) {
+    for (int i = 0; i < 4; i++)
+        if (berthsKey(i) == key) return i;
+    return -1;
+}
 constexpr int byPlace(uint32_t place) {
     for (int i = 0; i < kCount; i++)
         if (kAll[i].place == place) return i;

@@ -247,11 +247,12 @@ bool add(int i, When when = When::settled) {
     }
     int m = n[0];
     for (const Marina& marina : kAll) {
+        const int index = static_cast<int>(&marina - kAll);
         const rules::Place q = rules::find(a, m, t.stride, t.like, marina.*t.ours);
         if (q.present) continue;
         memcpy(row, like, t.stride);
         rekey(row, t.stride, marina);
-        if (t.inPlace) at<uint32_t>(row + 0x38) = at<uint32_t>(row + 0x3C) = marina.region;
+        if (t.inPlace) at<uint32_t>(row + 0x38) = at<uint32_t>(row + 0x3C) = marinas::berthsKey(index);  // shown as the place's part of the map
         if (t.inPlace && !pointsOf(row, marina)) return release(a), not_("its garage is not as expected");
         rules::insert(a, m++, t.stride, q.at, row);
     }

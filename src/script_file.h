@@ -6,11 +6,12 @@
 
 struct ScriptFile {
     // name: NAME.luau, and the folder NAME for its picture. The script gets the picture's path as ART. False, and said in the log, when it can't be.
-    bool write(int script, int art, const wchar_t* name);
+    // more: a second picture, if not 0: the script gets its path as MORE (and MOREPICTURE), or nil when it is missing.
+    bool write(int script, int art, const wchar_t* name, int more = 0);
     void remove();
 
 private:
-    wchar_t script_[MAX_PATH] = L"", art_[MAX_PATH] = L"", dir_[MAX_PATH] = L"";
+    wchar_t script_[MAX_PATH] = L"", art_[MAX_PATH] = L"", more_[MAX_PATH] = L"", dir_[MAX_PATH] = L"";
 };
 // The events the scripts and the mod talk over.
 vise_str_view_t view(const char* s);

@@ -174,7 +174,7 @@ void askSwapped(Native o, Call* c) {
 
 // The groups in a category: an object of the game's with the ids in it (seen 2026-12-22: +8 count, +0xC room, +0x10 size 4, from +0x28
 // the ids). It is the game's own list, kept: writing ours into it made the game stop (seen 2026-12-22). The map's script gets a copy
-// with ours behind the Vehicles' own groups.
+// with ours among the Vehicles' own groups.
 Native o_members;
 void hkMembers(Call* c) {
     o_members(c);
@@ -188,7 +188,11 @@ void hkMembers(Call* c) {
     uint32_t* const ids = reinterpret_cast<uint32_t*>(copy + 0x28);
     for (uint32_t i = 0; i < head[0]; i++)
         if (ids[i] == shops::kGroup) return;
-    ids[head[0]] = shops::kGroup;
+    uint32_t at = head[0];  // right after the Pay 'n' Sprays, so that the two sit together (the user, 2026-12-22); else at the end
+    for (uint32_t i = 0; i < head[0]; i++)
+        if (ids[i] == kPayNSprays) at = i + 1;
+    for (uint32_t i = head[0]; i > at; i--) ids[i] = ids[i - 1];
+    ids[at] = shops::kGroup;
     const uint32_t n = head[0] + 1;
     memcpy(copy + 8, &n, 4), memcpy(copy + 0xC, &n, 4);
     c->ret[0] = reinterpret_cast<uint64_t>(copy);

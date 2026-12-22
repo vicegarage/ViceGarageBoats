@@ -17,6 +17,7 @@ Input.bind("back", { "R", "BACK" }, nil, "R")
 
 local app: number? = nil
 local picture: string? = nil
+local backdrop: string? = nil -- the loading screen's picture (MORE): the girls with the boats; the sunset is drawn when it is missing
 local wait = 0.0
 local state: any = nil       -- what the plugin sent: the boats, the price
 local open, asked = false, 0.0
@@ -159,7 +160,8 @@ local function boatPage()
     sign(PIN, LEFT + WIDE - 47, 389, 34, INK)
 end
 
--- The loading screen: a neon sunset on the water, the logo glowing over it. About 90 pieces and 40 letters a frame.
+-- The loading screen: the girls with the boats at a marina (a picture of the mod's), the logo glowing over it; without the picture a neon
+-- sunset on the water. About 90 pieces and 40 letters a frame.
 local SPLASH = 1.6           -- seconds it shows at least
 local SKY, GLOW, SUN, SUNLOW = { 3, 1, 8 }, { 60, 3, 34 }, { 255, 120, 18 }, { 235, 22, 98 }
 local SEA, WAVE = { 1, 3, 10 }, { 255, 60, 120 }
@@ -167,34 +169,38 @@ local HORIZON = 700
 local function splash()
     local t = since
     Draw.set_alpha(math.min(1, t / 0.35))
-    -- the sky, brighter towards the sea
-    Draw.rect(0, 0, 618, HORIZON, SKY)
-    Draw.shape("fade_down", 0, HORIZON - 420, 618, 420, GLOW, 180)
-    Draw.shape("soft", 309 - 300, HORIZON - 300, 600, 460, { 200, 30, 60, 0.35 })
-    -- the sun, half set, in stripes that drift down
-    local sx, sy, sd = 309, HORIZON - 70, 340
-    Draw.shape("soft", sx - sd, sy - sd, sd * 2, sd * 2, { 255, 90, 30, 0.35 })
-    Draw.shape("circle", sx - sd / 2, sy - sd / 2, sd, sd, SUN)
-    Draw.shape("fade_down", sx - sd / 2, sy, sd, sd / 2, { SUNLOW[1], SUNLOW[2], SUNLOW[3], 0.9 }, 180)
-    local drift = (t * 18) % 22
-    for i = 0, 6 do
-        local y = sy - 30 + i * 22 + drift
-        local h = 3 + i * 1.6
-        if y < HORIZON then Draw.rect(sx - sd / 2, y, sd, math.min(h, HORIZON - y), { 20, 2, 16 }) end
+    if backdrop then
+        Draw.image({ key = backdrop, name = MOREPICTURE }, 0, 0, 618, 1080, { 255, 255, 255 })
+    else
+        -- the sky, brighter towards the sea
+        Draw.rect(0, 0, 618, HORIZON, SKY)
+        Draw.shape("fade_down", 0, HORIZON - 420, 618, 420, GLOW, 180)
+        Draw.shape("soft", 309 - 300, HORIZON - 300, 600, 460, { 200, 30, 60, 0.35 })
+        -- the sun, half set, in stripes that drift down
+        local sx, sy, sd = 309, HORIZON - 70, 340
+        Draw.shape("soft", sx - sd, sy - sd, sd * 2, sd * 2, { 255, 90, 30, 0.35 })
+        Draw.shape("circle", sx - sd / 2, sy - sd / 2, sd, sd, SUN)
+        Draw.shape("fade_down", sx - sd / 2, sy, sd, sd / 2, { SUNLOW[1], SUNLOW[2], SUNLOW[3], 0.9 }, 180)
+        local drift = (t * 18) % 22
+        for i = 0, 6 do
+            local y = sy - 30 + i * 22 + drift
+            local h = 3 + i * 1.6
+            if y < HORIZON then Draw.rect(sx - sd / 2, y, sd, math.min(h, HORIZON - y), { 20, 2, 16 }) end
+        end
+        -- the sea, the sun's light on it and the waves going by
+        Draw.rect(0, HORIZON, 618, 1080 - HORIZON, SEA)
+        Draw.shape("soft", sx - 190, HORIZON - 30, 380, 360, { 160, 30, 40, 0.5 })
+        for i = 1, 16 do
+            local k = i / 16
+            local y = HORIZON + 6 + (k ^ 1.7) * 360
+            local w = 40 + k * 230
+            local x = sx + math.sin(t * (0.9 + k) + i * 1.7) * (30 + k * 120) - w / 2
+            Draw.rect(x, y, w, 2 + k * 3, { WAVE[1], WAVE[2], WAVE[3], 0.55 * (1 - k * 0.5) })
+            local x2 = (i * 97 + t * (20 + k * 60)) % 760 - 70
+            Draw.rect(x2, y + 4, 30 + k * 60, 1 + k * 2, { 120, 40, 160, 0.35 })
+        end
+        Draw.rect(0, HORIZON - 1, 618, 2, { 255, 120, 160, 0.8 })
     end
-    -- the sea, the sun's light on it and the waves going by
-    Draw.rect(0, HORIZON, 618, 1080 - HORIZON, SEA)
-    Draw.shape("soft", sx - 190, HORIZON - 30, 380, 360, { 160, 30, 40, 0.5 })
-    for i = 1, 16 do
-        local k = i / 16
-        local y = HORIZON + 6 + (k ^ 1.7) * 360
-        local w = 40 + k * 230
-        local x = sx + math.sin(t * (0.9 + k) + i * 1.7) * (30 + k * 120) - w / 2
-        Draw.rect(x, y, w, 2 + k * 3, { WAVE[1], WAVE[2], WAVE[3], 0.55 * (1 - k * 0.5) })
-        local x2 = (i * 97 + t * (20 + k * 60)) % 760 - 70
-        Draw.rect(x2, y + 4, 30 + k * 60, 1 + k * 2, { 120, 40, 160, 0.35 })
-    end
-    Draw.rect(0, HORIZON - 1, 618, 2, { 255, 120, 160, 0.8 })
     -- the logo, glowing and breathing
     local beat = 1 + math.sin(t * 3.2) * 0.04
     local d, ly = 170 * beat, 190
@@ -280,6 +286,10 @@ vise.on_tick(function(dt: number)
             local k = g.picture_load(ART)
             if type(k) ~= "string" then return end
             picture = k
+        end
+        if not backdrop and MORE then
+            local k = g.picture_load(MORE)
+            if type(k) == "string" then backdrop = k end
         end
         local id = g.phone.app_add("vicegarage_boathoes", "Boat Hoes", picture)
         if type(id) == "number" then app = id say("on the phone") end

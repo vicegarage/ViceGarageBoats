@@ -82,7 +82,7 @@ void send(uint8_t* base, const calls::Handle& ped) {
 }  // namespace
 
 void start() {
-    g_file.write(203, 204, L"vicegarageboats_hoes");
+    g_file.write(203, 204, L"vicegarageboats_hoes", 205);
     const vise_host_api_v1* a = host::api();
     if (!a || !a->subscribe_event || !a->emit_event) return game::logf("Boat Hoes: this VISE has no events");
     if (const vise_status_t s = a->subscribe_event(a->ctx, view(kDo), heard, nullptr, &g_sub); s != VISE_OK) game::logf("Boat Hoes: no events: %s", vise_status_name(s));

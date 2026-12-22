@@ -29,7 +29,7 @@ bool put(const wchar_t* path, const char* head, const char* body, DWORD size) {
 
 }  // namespace
 
-bool ScriptFile::write(int scriptId, int artId, const wchar_t* name) {
+bool ScriptFile::write(int scriptId, int artId, const wchar_t* name, int moreId) {
     wchar_t dir[MAX_PATH];
     const HMODULE core = GetModuleHandleW(L"vise_core.dll");
     if (!core || !GetModuleFileNameW(core, dir, MAX_PATH)) return game::logf("%ls: VISE's folder wasn't found", name), false;
@@ -41,19 +41,31 @@ bool ScriptFile::write(int scriptId, int artId, const wchar_t* name) {
     CreateDirectoryW(dir_, nullptr);
     const char *script = nullptr, *art = nullptr;
     DWORD scriptSize = 0, artSize = 0;
-    char head[120] = "";
+    char head[260] = "";
     const bool found = resource(scriptId, script, scriptSize) && resource(artId, art, artSize);
     if (found) {  // the game keeps a picture by its name, so a different one needs another name
         uint32_t sum = 2166136261u;
         for (DWORD i = 0; i < artSize; i++) sum = (sum ^ static_cast<uint8_t>(art[i])) * 16777619u;
         swprintf_s(art_, L"%s\\art_%08x.png", dir_, sum);
-        snprintf(head, sizeof(head), "local ART, PICTURE = \"%ls/art_%08x.png\", \"art_%08x\"\n", name, sum, sum);
+        int n = snprintf(head, sizeof(head), "local ART, PICTURE = \"%ls/art_%08x.png\", \"art_%08x\"\n", name, sum, sum);
+        const char* more = nullptr;
+        DWORD moreSize = 0;
+        if (moreId && resource(moreId, more, moreSize)) {  // a second picture, by the same rule
+            uint32_t m = 2166136261u;
+            for (DWORD i = 0; i < moreSize; i++) m = (m ^ static_cast<uint8_t>(more[i])) * 16777619u;
+            swprintf_s(more_, L"%s\\more_%08x.png", dir_, m);
+            if (put(more_, "", more, moreSize))
+                snprintf(head + n, sizeof(head) - n, "local MORE, MOREPICTURE = \"%ls/more_%08x.png\", \"more_%08x\"\n", name, m, m);
+            else more_[0] = 0;
+        }
+        if (moreId && !more_[0]) snprintf(head + n, sizeof(head) - n, "local MORE, MOREPICTURE = nil, nil\n");
     }
     if (found && put(art_, "", art, artSize) && put(script_, head, script, scriptSize)) return true;
     game::logf("%ls could not be written to VISE's scripts folder", name);
     return false;
 }
 void ScriptFile::remove() {
+    if (more_[0]) DeleteFileW(more_);
     if (script_[0] && art_[0]) DeleteFileW(script_), DeleteFileW(art_), RemoveDirectoryW(dir_);
 }
 

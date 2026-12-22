@@ -124,13 +124,16 @@ template <int I> void hkAbout(Call* c) {
         if (I == kShown && out && rows::copy(shown, out, sizeof(shown)) && shown[2] == like) out[2] = place;
         return;
     }
-    // A boat shop or their group: in whatever the game wrote, the words of the one it is like become theirs. The group's own id is
+    // A boat shop or their group: in what the game wrote, the words of the one it is like become theirs. The group's own id is
     // the text of its name, as the game's are ("Pay 'n' Sprays" is 0CFC2E43, and 8CB0CA9B too); a shop's is its id, and our words about it.
-    for (int k = 1; k < c->argc; k++) {
-        constexpr int kWords = 16;
-        uint32_t w[kWords];
-        uint32_t* const out = reinterpret_cast<uint32_t*>(args[k]);
-        if (args[k] < 0x10000 || args[k] >= 0x800000000000ull || !rows::copy(w, out, sizeof(w))) continue;
+    // Only PlaceShown writes ids: 24 bytes at its third argument (read from its worker, game+450DFF0). The others answer in ret, or
+    // PlaceCategory one byte; what lies after an answer is the script's own memory and is never touched.
+    constexpr int kWords = 6;
+    if (I != kShown || c->argc < 3) return;
+    uint32_t w[kWords];
+    uint32_t* const out = reinterpret_cast<uint32_t*>(args[2]);
+    if (args[2] < 0x10000 || args[2] >= 0x800000000000ull || !rows::copy(w, out, sizeof(w))) return;
+    {
         for (int i = 0; i < kWords; i++) {
             if (group && (w[i] == kPayNSprays || w[i] == 0x8CB0CA9B)) out[i] = shops::kGroup;
             if (!group && w[i] == like) out[i] = place;
@@ -163,13 +166,13 @@ void askSwapped(Native o, Call* c) {
     args[0] = like;
     Call ours{args, c->ret, c->argc, c->retc};
     o(&ours);
-    for (int k = 1; k < c->argc && k < 4; k++) {
-        uint32_t w[12];
-        uint32_t* const out = reinterpret_cast<uint32_t*>(args[k]);
-        if (args[k] < 0x10000 || args[k] >= 0x800000000000ull || !rows::copy(w, out, sizeof(w))) continue;
-        for (int i = 0; i < 12; i++)
-            if (w[i] == like || (id == shops::kGroup && w[i] == 0x8CB0CA9B)) out[i] = id;
-    }
+    // Its one user, LocationCoords, writes 16 bytes at its second argument (game+3E94A60), and only when it knows the place.
+    constexpr int kWords = 4;
+    uint32_t w[kWords];
+    uint32_t* const out = c->argc >= 2 ? reinterpret_cast<uint32_t*>(args[1]) : nullptr;
+    if (!(c->ret && (c->ret[0] & 0xFF)) || args[1] < 0x10000 || args[1] >= 0x800000000000ull || !rows::copy(w, out, sizeof(w))) return;
+    for (int i = 0; i < kWords; i++)
+        if (w[i] == like || (id == shops::kGroup && w[i] == 0x8CB0CA9B)) out[i] = id;
 }
 
 // The groups in a category: an object of the game's with the ids in it (seen 2026-12-22: +8 count, +0xC room, +0x10 size 4, from +0x28

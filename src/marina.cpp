@@ -297,6 +297,15 @@ void script() {
                 menu::done(g);
             }
         if (sure && has != had) had = has, game::logf("%d of %d marinas owned, home %d reached", has, kCount, home);
+        static bool priced = false;  // once: what each boat costs and what registering it costs, from the game's price table
+        if (sure && !priced) {
+            priced = true;
+            for (const boats::Kind& k : boats::kKinds) {
+                uint32_t dollars = 0;
+                if (k.keeps && listing::price(k.item, dollars))
+                    game::logf("boat %08X, %.1f m: $%u, registering $%u", k.item, k.length, dollars, sale::boatFee(dollars, static_cast<int>(k.size()), settings::now().registering));
+            }
+        }
         for (int g = 0; g < kCount; g++) {
             const bool forSale = home && sale::onSale(g, home);
             icons::keep(g, sale::iconFor(owned[g], forSale));

@@ -25,6 +25,10 @@ constexpr Icon iconFor(bool owned, bool onSale) { return owned ? Icon::owned : o
 
 // What the game asks for registering a vehicle of that price, times the player's setting (percent).
 uint32_t registerFee(uint32_t price, uint32_t percent);
+// A boat: as a car of its price (the nicer, the more), but never less than its berth size asks (the user, 2026-12-21: by size and niceness;
+// the game prices some big boats lower than a 10 m one). size: 0 small, 1 medium, 2 big.
+constexpr uint32_t kLeastFee[3] = {1500, 6000, 20000};
+uint32_t boatFee(uint32_t price, int size, uint32_t percent);
 constexpr uint32_t kMostPercent = 400, kPercentStep = 25;
 
 constexpr uint32_t kMostDollars = 10000000;

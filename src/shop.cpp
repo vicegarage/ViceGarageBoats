@@ -323,7 +323,7 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
     if (dock::isMine(g_open.boat)) reg.off = true, set(reg.icon, "check"), set(reg.sign, "check"), set(reg.status, "Registered");
     else if (!kind || !kind->keeps || !price) locked(reg, "This boat can't be registered");
     else {
-        const uint32_t fee = sale::registerFee(price, settings::now().registering);
+        const uint32_t fee = sale::boatFee(price, static_cast<int>(size), settings::now().registering);
         wire::dollars(reg.price, sizeof(reg.price), fee, "$"), reg.lacking = m.dollars < fee;
         char t[40];
         snprintf(t, sizeof(t), "%d/%d Stored boats", room.all - room.free, room.all);

@@ -33,6 +33,11 @@ uint32_t registerFee(uint32_t price, uint32_t percent) {
     return static_cast<uint32_t>(whole * percent / 100);
 }
 
+uint32_t boatFee(uint32_t price, int size, uint32_t percent) {
+    const uint32_t asCar = registerFee(price, 100), least = size >= 0 && size < 3 ? kLeastFee[size] : 0;
+    return static_cast<uint32_t>(uint64_t(asCar > least ? asCar : least) * percent / 100);
+}
+
 static float toBerths(int marina, float x, float y) {
     float least = 1e9f;
     for (int i = 0; i < marinas::kAll[marina].count; i++)

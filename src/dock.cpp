@@ -370,7 +370,7 @@ bool enroll(uint8_t* base, const calls::Handle& boat, uint32_t inventory, const 
     uint32_t price = 0;
     if (!kind || !kind->keeps || isMine(boat)) return false;
     if (!listing::price(kind->item, price)) return game::logf("the game has no price for %08X", kind->item), false;
-    const uint32_t fee = sale::registerFee(price, settings::now().registering);
+    const uint32_t fee = sale::boatFee(price, static_cast<int>(kind->size()), settings::now().registering);
     bool done = into(base, boat, *kind, inventory, price, fee, owned);
     if (!done)
         if (const boats::Kind* other = sameModel(*kind); other && (done = into(base, boat, *other, inventory, price, fee, owned))) game::logf("registered as %08X instead", other->item);

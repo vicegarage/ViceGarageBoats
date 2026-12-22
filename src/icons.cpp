@@ -215,8 +215,77 @@ void hkBlipFor(Call* c) {
 // The place the map shows: it says so when it highlights one and when one has been looked at. names.cpp asks it.
 std::atomic<uint32_t> g_focus{0};
 Native o_highlight, o_viewed;
+// ---- the boat shops' own filter ----
+// What the map draws while a group is open (seen 2026-12-22): the map's screen looks the group's record up in its lists (the function
+// hooked here: the lists, their number, a list's key, the group's id) and draws only the icons the record names. A record is 0x28
+// bytes: +00 the id, +18 its items, +20 their number (u16). An item is 0x28 too: +00 and +04 a kind of icon (an icon's style says
+// which kind it is), +08 the pictures of that kind that are kept (u32 each; none: all of them), +10 their number and room (u16 each).
+// The Pay 'n' Sprays' record has two items every record has, and the roadside services' kind with the one picture
+// blip_store_paynspray; the Mod Shops' has their kind with every picture. A group without a record gets its category's record.
+// Ours is a copy of the Pay 'n' Sprays' whose third item is the mod shops' kind (our icons' style) with the anchor only.
+// The copy is never freed: the map's screen keeps the address of the record it draws from.
+// The game opens a group only when it knows it. Ours it does not know, and a row of ours in its table of groups stopped the game
+// at the next load of a save (seen 2026-12-22). So the game is told to open the Pay 'n' Sprays' group when the map's script opens
+// ours (hkViewed), and while ours is the open one, the record asked for under the Pay 'n' Sprays' id is ours.
+std::atomic<bool> g_oursOpen{false};
+constexpr uint32_t kSprayPicture = 0x40523E2E, kAnchor = 0xB3C891A9;  // blip_store_paynspray, blip_store_mod_boat
+constexpr uint32_t kModShopKind = 0xCE2897C4;
+constexpr uint32_t kRecord = 0x28, kMaxItems = 8;
+struct Filter { const uint8_t* from; uint8_t record[kRecord]; uint8_t items[kMaxItems][kRecord]; uint32_t picture[4]; };
+constexpr int kFilters = 4;  // the map has three lists, and one of them has the groups
+Filter* g_filters = nullptr;
+using FindRecord = uint8_t* (*)(void* lists, uint16_t count, uint32_t key, uint32_t id);
+FindRecord o_record;
+// Our group's record, made from the Pay 'n' Sprays' `from`: null when that one is not as expected (then the category's is drawn).
+uint8_t* filterOf(const uint8_t* from) {
+    if (!g_filters && !(g_filters = reinterpret_cast<Filter*>(rows::memory(sizeof(Filter) * kFilters)))) return nullptr;
+    Filter* f = nullptr;
+    for (int i = 0; i < kFilters && !f; i++) {
+        if (g_filters[i].from == from) return g_filters[i].record;
+        if (!g_filters[i].from) f = &g_filters[i];
+    }
+    if (!f) return nullptr;
+    Filter made{};
+    const uint8_t* items;
+    uint16_t n;
+    if (!rows::copy(made.record, from, kRecord)) return nullptr;
+    memcpy(&items, made.record + 0x18, 8), memcpy(&n, made.record + 0x20, 2);
+    if (!items || !n || n > kMaxItems || !rows::copy(made.items, items, n * kRecord)) return nullptr;
+    int ours = -1;
+    for (uint16_t i = 0; i < n && ours < 0; i++) {
+        const uint32_t* pictures;
+        uint16_t k;
+        uint32_t first;
+        memcpy(&pictures, made.items[i] + 8, 8), memcpy(&k, made.items[i] + 0x10, 2);
+        if (pictures && k == 1 && rows::copy(&first, pictures, 4) && first == kSprayPicture) ours = i;
+    }
+    if (ours < 0) return nullptr;
+    const uint32_t id = shops::kGroup;
+    memcpy(made.record, &id, 4);
+    memcpy(made.items[ours], &kModShopKind, 4), memcpy(made.items[ours] + 4, &kModShopKind, 4);
+    made.picture[0] = kAnchor;
+    *f = made;
+    const uint32_t* const picture = f->picture;  // the addresses inside the copy
+    const uint8_t* const first = f->items[0];
+    memcpy(f->items[ours] + 8, &picture, 8), memcpy(f->record + 0x18, &first, 8);
+    f->from = from;  // last: from then on it is found
+    return f->record;
+}
+uint8_t* hkRecord(void* lists, uint16_t count, uint32_t key, uint32_t id) {
+    uint8_t* const game = o_record(lists, count, key, id);
+    if (id != kPayNSprays || !game || !g_oursOpen) return game;
+    uint8_t* const ours = filterOf(game);
+    return ours ? ours : game;
+}
+
 void hkHighlight(Call* c) { g_focus = idOf(c), o_highlight(c); }
-void hkViewed(Call* c) { g_focus = idOf(c), o_viewed(c); }
+void hkViewed(Call* c) {
+    const uint32_t id = idOf(c);
+    const bool group = id == shops::kGroup;
+    g_focus = id;
+    if (group || shops::byPlace(id) < 0) g_oursOpen = group;  // one of our shops is looked at inside the group and outside it
+    group ? askAs(o_viewed, c, kPayNSprays) : o_viewed(c);
+}
 // The text of a group's or place's name.
 Native o_nameHash;
 void hkNameHash(Call* c) {
@@ -286,8 +355,10 @@ const char* onMap() {
                                                                               {where::kGroupMembers, &hkMembers, &o_members}};  // last: then the group is seen
     for (const auto& n : natives)
         if (const char* why = host::hook(where::rva(n.at), reinterpret_cast<void*>(n.ours), reinterpret_cast<void**>(n.theirs))) return why;
+    if (const char* why = over::hook(where::rva(where::kFilterRecord), &hkRecord, &o_record)) return why;
     return over::hook(where::rva(where::kPath), &hkPath, &o_path);  // last: the map looks for ours only when the rest is in
 }
+
 
 uint32_t focus() { return g_focus; }
 

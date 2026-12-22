@@ -4,7 +4,7 @@
 #include "find.h"
 
 namespace where {
-enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kGroupMembers, kLocationTypeData, kLocationCoords, kBlipForLocation, kLocationNameHash, kLocationDiscovered, kSetLocations, kLocationEntryCount, kLocationUnseen, kHighlightLocation, kViewedLocation, kPlaces };
+enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kGroupMembers, kLocationTypeData, kLocationCoords, kBlipForLocation, kLocationNameHash, kLocationDiscovered, kSetLocations, kLocationEntryCount, kLocationUnseen, kHighlightLocation, kViewedLocation, kFilterRecord, kPlaces };
 constexpr find::Print kPrints[] = {
     {0x4C, 0x4C, 0xAD306D49FFB58B16ull},
     {0xF03, 0xF03, 0xD9404969FD84BE12ull},
@@ -62,6 +62,7 @@ constexpr find::Print kPrints[] = {
     {0x52, 0x52, 0xEC7F94726FA43BB3ull},
     {0x48, 0x48, 0xAA03D6BF6D590A4Bull},
     {0x48, 0x48, 0xCBCCCFDEC7769366ull},
+    {0x3B, 0x3B, 0x998CF81FA9364A74ull},
 };
 constexpr find::From kFrom[kPlaces] = {
     {0, 0x0},  // ScriptName
@@ -121,6 +122,7 @@ constexpr find::From kFrom[kPlaces] = {
     {53, 0x0},  // LocationUnseen
     {54, 0x0},  // HighlightLocation
     {55, 0x0},  // ViewedLocation
+    {56, 0x0},  // FilterRecord
 };
 constexpr int kPrintCount = sizeof(kPrints) / sizeof(kPrints[0]);
 }  // namespace where

@@ -14,6 +14,7 @@
 #include "settings.h"
 
 namespace dock {
+void setOut(uint32_t look);
 namespace {
 
 using marinas::kAll;
@@ -106,6 +107,7 @@ bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uin
     write(v->item, 0x5C, number), write(v->item, 0x68, look), rows::copy(v->item + 0x80, &one, 1);
     setAway(v->item, b.slot, kAll[b.marina].item);
     hooks::own(boat.a, boat.b, look);
+    setOut(look);  // the one out now: else the one out before is kept and this one is sent to its berth (seen 2026-12-21)
     host::native(0x562E51A9867EED7Dull, {boat.a, boat.b});  // SET_VEHICLE_FIXED, as a pay and spray does
     game::logf("%08X is registered for $%u and has a berth at %s", kind.item, fee, kAll[b.marina].name);
     return true;
@@ -244,8 +246,11 @@ void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
 
 // The boat that is out has the game's own icon for the vehicle in use, on the map and over the boat itself (seen 2026-12-21), without being that
 // vehicle. BLIP_ADD_FOR_ENTITY gives 0 for the boats and _BLIP_SET_ATTACHED_ENTITY does not tie it, so it is moved to the boat every frame. The id is kept where the next copy of the mod finds it after a hot reload.
-// The modifiers are the ones a car's icon has (read 2026-12-21): one always, and two for the moments after a delivery, which the game takes off again.
-constexpr uint32_t kAlways = 0x3081450D, kDelivered[2] = {0x4187AB6F, 0x28A7FF11};
+// The modifiers are the ones a car's icon has (read 2026-12-21): the owner's letter always, and two for the moments after a delivery, which the game takes off again.
+// The letter is the character whose inventory the boat is in (read 2026-12-22 from Jason's and Lucia's cars): before, every boat had Jason's J.
+constexpr uint32_t kJason = 0x3081450D, kLucia = 0x90300B6B;  // blip_modifier_vehicle_jason, blip_modifier_vehicle_lucia
+constexpr uint32_t kDelivered[2] = {0x4187AB6F, 0x28A7FF11};
+constexpr uint32_t kLuciaWho = 0xD058819F;  // owned::whoOf of Lucia's inventory
 static int32_t g_icon = -1;
 static float g_above = 0;  // metres from the boat's origin to above its highest point
 static bool g_pulse = false;  // when the icon is made next
@@ -287,7 +292,8 @@ void keepIcon() {
     const uint32_t id = static_cast<uint32_t>(made);
     host::native(0xF812ADA38B08B2CDull, {id, kBoat, 0});        // SET_BLIP_SPRITE
     if (v) host::native(0xDDBB343E2839E45Eull, {id, v->key});   // _BLIP_SET_TEXT_BY_HASH: the boat's name
-    host::native(0x40E921D099D2C9B5ull, {id, kAlways});          // BLIP_ADD_MODIFIER
+    const uint32_t owner = owned::whoOf(v ? v->inventory : calls::inventoryOf(calls::player()));  // not found: the character played
+    host::native(0x40E921D099D2C9B5ull, {id, owner == kLuciaWho ? kLucia : kJason});  // BLIP_ADD_MODIFIER: the owner's letter
     if (g_pulse)
         for (const uint32_t m : kDelivered) host::native(0x40E921D099D2C9B5ull, {id, m});
     g_pulse = false;

@@ -115,14 +115,17 @@ bool waterAt(float x, float y, float z, float& height) {
 }
 
 // Whether something solid is there between 6 m above the water and 1.5 m below: land, a jetty. (Vehicles are not seen by it.)
-bool solidAt(float x, float y, float height) {
+bool hitBetween(float x, float y, float top, float bottom) {
     alignas(16) uint32_t got[4] = {}, on[4] = {};
     alignas(16) float pos[4] = {}, normal[4] = {};
-    uint64_t ray[8] = {two(x, y), two(height + 6, 0), two(x, y), two(height - 1.5f, 0), 511, 0, 0, 4};  // START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE
+    uint64_t ray[8] = {two(x, y), two(top, 0), two(x, y), two(bottom, 0), 511, 0, 0, 4};  // START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE
     uint64_t seen[6] = {ask(where::rva(where::kRay), ray, 8), reinterpret_cast<uint64_t>(got), reinterpret_cast<uint64_t>(pos), reinterpret_cast<uint64_t>(normal), reinterpret_cast<uint64_t>(on), 0};
     ask(where::rva(where::kRaySeen), seen, 6);  // GET_SHAPE_TEST_RESULT
     return got[0] & 0xFF;
 }
+bool solidAt(float x, float y, float height) { return hitBetween(x, y, height + 6, height - 1.5f); }
+// A roof over the water (a boathouse's: a delivered boat once began inside one, 2026-12-21). Only for where a boat begins: a way may go under a bridge.
+bool roofedAt(float x, float y, float height) { return hitBetween(x, y, height + 40, height + 6); }
 
 // ---- the player at a place ----
 using Moved = void (*)(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
@@ -222,7 +225,10 @@ boats::Way waterByPlayer(float length, const boats::Spot* from, float width, con
             }
             return solidAt(x, y, a->height);
         },
-        [](void* self, float x, float y) { const auto* a = static_cast<Around*>(self); return boats::inView(a->eye, x, y, a->radius); }, &around, from, width);
+        [](void* self, float x, float y) {  // not a place to begin: in sight, or under a roof
+            const auto* a = static_cast<Around*>(self);
+            return boats::inView(a->eye, x, y, a->radius) || roofedAt(x, y, a->height);
+        }, &around, from, width);
 }
 
 // The game's own search for a space, asked ahead: whether the car in use would find one.

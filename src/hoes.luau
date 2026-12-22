@@ -317,6 +317,8 @@ vise.on_tick(function(dt: number)
     if not app then
         wait -= dt
         if wait > 0 then return end
+        -- No tile without the plugin: after a crash this script stays in the folder, also when the player then takes the mod out.
+        if not state then wait = 1 send("open") return end
         wait = 5
         if not picture then
             local k = g.picture_load(ART)

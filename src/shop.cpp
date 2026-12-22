@@ -138,11 +138,11 @@ bool loadModel(uint64_t model) {
     }
     return false;
 }
-void garageCamera(const shops::Garage& g) {
-    const float x = g.cx, y = g.cy, z = g.cz;
+void garageCamera(const shops::Garage& g, float length) {  // chosen for a boat of 6 m; it sees more of a longer one rather than standing back into a wall
+    const float x = g.cx, y = g.cy, z = g.cz, fov = std::fmin(58 + std::fmax(length - 6, 0.f) * 2.2f, 85.f);
     const float dx = g.tx - x, dy = g.ty - y, pitch = std::atan2(g.tz - z, std::hypot(dx, dy)), yaw = std::atan2(-dx, dy);
     const int was = g_open.handle;
-    g_open.handle = static_cast<int>(host::native(0xD81D29F467466460ull, {0x019286A9, calls::two(x, y), bits(z), bits(pitch), bits(yaw), bits(58.f), 1, 2}));  // CREATE_CAMERA_WITH_PARAMS
+    g_open.handle = static_cast<int>(host::native(0xD81D29F467466460ull, {0x019286A9, calls::two(x, y), bits(z), bits(pitch), bits(yaw), bits(fov), 1, 2}));  // CREATE_CAMERA_WITH_PARAMS
     host::native(0x9EC7FF3778D6A435ull, {static_cast<uint64_t>(g_open.handle), 1});  // SET_CAM_ACTIVE
     host::native(0x1B6BD1B0CCD7EE98ull, {1, 0, 0, 1, 0, 0});  // RENDER_SCRIPT_CAMS
     if (was) host::native(0x2802AEBAB1981F49ull, {static_cast<uint64_t>(was), 0});
@@ -254,7 +254,7 @@ bool intoGarage(const Handle& boat) {
     aside(true, s.x, s.y, g_open.waterZ + 1), unmark(boat);
     host::native(0x7DDC3C721FC840F9ull, {boat.a, boat.b, tr.a, tr.b, 0});  // SET_ENTITY_NO_COLLISION_ENTITY: the two do not push each other
     place(boat, g.x, g.y, bz, g.heading);
-    garageCamera(g);
+    garageCamera(g, high[1] - low[1]);
     game::logf("the boat stands on trailer %d in the garage, %.2f m above it%s", t.trailer, t.above,
         (host::native(0x40A63F48119529C5ull, {boat.a, boat.b}) & 0xFF) ? ", and it is tied to something" : "");  // IS_ENTITY_ATTACHED
     return true;

@@ -61,10 +61,14 @@ inline constexpr Pair kPairs[] = {
     {0x9B5FFA9D722EF2D7ull, 3, .89f},  // Rhode
     {0x22E9AE3CD4DC5EFFull, 4, -.38f}, // Hydroblast
 };
-constexpr float kTallest = 4.6f;  // m from keel to top: a taller boat (a sailing boat's mast) does not go through the door, it stays in the water
+constexpr float kTallest = 4.6f;  // m from keel to top: a taller boat does not go through the door, it stays in the water
+// Sailing boats stay in the water: the model's size leaves the mast out (the Marquis's went through the roof, its keel through the floor).
+inline constexpr uint64_t kSailing[] = {0xBACEFD457E065833ull /* Marquis */};
 struct OnTrailer { int trailer = -1; float above = 0; };  // above: how much higher than the trailer's own point the boat's is
 // low, high: the boat model's lowest and highest point (z), length in m.
 constexpr OnTrailer trailerFor(uint64_t model, float length, float low, float high) {
+    for (const uint64_t m : kSailing)
+        if (m == model) return {};
     for (const Pair& p : kPairs)
         if (p.boat == model) return {p.trailer, p.above};
     if (high - low > kTallest || length <= 0) return {};

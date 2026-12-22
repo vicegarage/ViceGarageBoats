@@ -160,8 +160,8 @@ local function boatPage()
     sign(PIN, LEFT + WIDE - 47, 389, 34, INK)
 end
 
--- The loading screen: the girls with the boats at a marina (a picture of the mod's), the logo glowing over it; without the picture a neon
--- sunset on the water. About 90 pieces and 40 letters a frame.
+-- The loading screen: the mod's picture (the girls bringing a boat, with the app's name and line in it) and the bar; without the picture
+-- a neon sunset on the water with the logo glowing over it and the name. About 90 pieces and 40 letters a frame.
 local SPLASH = 1.6           -- seconds it shows at least
 local SKY, GLOW, SUN, SUNLOW = { 3, 1, 8 }, { 60, 3, 34 }, { 255, 120, 18 }, { 235, 22, 98 }
 local SEA, WAVE = { 1, 3, 10 }, { 255, 60, 120 }
@@ -201,20 +201,24 @@ local function splash()
         end
         Draw.rect(0, HORIZON - 1, 618, 2, { 255, 120, 160, 0.8 })
     end
-    -- the logo, glowing and breathing
-    local beat = 1 + math.sin(t * 3.2) * 0.04
-    local d, ly = 170 * beat, 190
-    Draw.shape("soft", 309 - d, ly - d, d * 2, d * 2, { 235, 22, 98, 0.6 })
-    Draw.shape("circle", 309 - d / 2, ly - d / 2, d, d, PINK)
-    if picture then Draw.image({ key = picture, name = PICTURE }, 309 - d / 2, ly - d / 2, d, d, { 255, 255, 255 }) end
-    local ring = 170 + ((t * 70) % 90)
-    Draw.shape("ring", 309 - ring / 2, ly - ring / 2, ring, ring, { 255, 90, 160, math.max(0, 0.8 - ((t * 70) % 90) / 90) })
-    -- the name and the line under it, over the water
-    words("Boat Hoes", 312, 814, 46, "bold", { 120, 4, 50 }, "center")
-    words("Boat Hoes", 309, 810, 46, "bold", WHITE, "center")
-    words("Your boat. Our girls. No questions asked.", 309, 876, 17, "plain", { 255, 150, 190 }, "center")
+    -- the picture has its own name and line; without it: the logo, glowing and breathing, the name and the line over the water
+    if not backdrop then
+        -- the logo, glowing and breathing
+        local beat = 1 + math.sin(t * 3.2) * 0.04
+        local d, ly = 170 * beat, 190
+        Draw.shape("soft", 309 - d, ly - d, d * 2, d * 2, { 235, 22, 98, 0.6 })
+        Draw.shape("circle", 309 - d / 2, ly - d / 2, d, d, PINK)
+        if picture then Draw.image({ key = picture, name = PICTURE }, 309 - d / 2, ly - d / 2, d, d, { 255, 255, 255 }) end
+        local ring = 170 + ((t * 70) % 90)
+        Draw.shape("ring", 309 - ring / 2, ly - ring / 2, ring, ring, { 255, 90, 160, math.max(0, 0.8 - ((t * 70) % 90) / 90) })
+        -- the name and the line under it, over the water
+        words("Boat Hoes", 312, 814, 46, "bold", { 120, 4, 50 }, "center")
+        words("Boat Hoes", 309, 810, 46, "bold", WHITE, "center")
+        words("Your boat. Our girls. No questions asked.", 309, 876, 17, "plain", { 255, 150, 190 }, "center")
+    end
     -- the bar: it fills while it shows, then a light runs along it until the boats are there
-    local bw, bx, by = 300, 159, 960
+    local bw, bx, by = 300, 159, backdrop and 1040 or 960  -- under the boat in the picture
+    if backdrop then Draw.shape("soft", bx - 40, by - 24, bw + 80, 56, { 10, 4, 20, 0.7 }) end
     Draw.round_rect(bx, by, bw, 8, 4, { 30, 6, 26 })
     local fill = math.min(1, t / SPLASH)
     Draw.round_rect(bx, by, math.max(8, bw * fill), 8, 4, PINK)

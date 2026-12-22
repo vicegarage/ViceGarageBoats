@@ -159,15 +159,67 @@ local function boatPage()
     sign(PIN, LEFT + WIDE - 47, 389, 34, INK)
 end
 
+-- The loading screen: a neon sunset on the water, the logo glowing over it. About 90 pieces and 40 letters a frame.
+local SPLASH = 1.6           -- seconds it shows at least
+local SKY, GLOW, SUN, SUNLOW = { 3, 1, 8 }, { 60, 3, 34 }, { 255, 120, 18 }, { 235, 22, 98 }
+local SEA, WAVE = { 1, 3, 10 }, { 255, 60, 120 }
+local HORIZON = 700
 local function splash()
-    Draw.shape("circle", 189, 380, 240, 240, PINK)
-    if picture then Draw.image({ key = picture, name = PICTURE }, 189, 380, 240, 240, { 255, 255, 255 }) end
-    words("Boat Hoes", 309, 670, 34, "bold", WHITE, "center")
+    local t = since
+    Draw.set_alpha(math.min(1, t / 0.35))
+    -- the sky, brighter towards the sea
+    Draw.rect(0, 0, 618, HORIZON, SKY)
+    Draw.shape("fade_down", 0, HORIZON - 420, 618, 420, GLOW, 180)
+    Draw.shape("soft", 309 - 300, HORIZON - 300, 600, 460, { 200, 30, 60, 0.35 })
+    -- the sun, half set, in stripes that drift down
+    local sx, sy, sd = 309, HORIZON - 70, 340
+    Draw.shape("soft", sx - sd, sy - sd, sd * 2, sd * 2, { 255, 90, 30, 0.35 })
+    Draw.shape("circle", sx - sd / 2, sy - sd / 2, sd, sd, SUN)
+    Draw.shape("fade_down", sx - sd / 2, sy, sd, sd / 2, { SUNLOW[1], SUNLOW[2], SUNLOW[3], 0.9 }, 180)
+    local drift = (t * 18) % 22
+    for i = 0, 6 do
+        local y = sy - 30 + i * 22 + drift
+        local h = 3 + i * 1.6
+        if y < HORIZON then Draw.rect(sx - sd / 2, y, sd, math.min(h, HORIZON - y), { 20, 2, 16 }) end
+    end
+    -- the sea, the sun's light on it and the waves going by
+    Draw.rect(0, HORIZON, 618, 1080 - HORIZON, SEA)
+    Draw.shape("soft", sx - 190, HORIZON - 30, 380, 360, { 160, 30, 40, 0.5 })
+    for i = 1, 16 do
+        local k = i / 16
+        local y = HORIZON + 6 + (k ^ 1.7) * 360
+        local w = 40 + k * 230
+        local x = sx + math.sin(t * (0.9 + k) + i * 1.7) * (30 + k * 120) - w / 2
+        Draw.rect(x, y, w, 2 + k * 3, { WAVE[1], WAVE[2], WAVE[3], 0.55 * (1 - k * 0.5) })
+        local x2 = (i * 97 + t * (20 + k * 60)) % 760 - 70
+        Draw.rect(x2, y + 4, 30 + k * 60, 1 + k * 2, { 120, 40, 160, 0.35 })
+    end
+    Draw.rect(0, HORIZON - 1, 618, 2, { 255, 120, 160, 0.8 })
+    -- the logo, glowing and breathing
+    local beat = 1 + math.sin(t * 3.2) * 0.04
+    local d, ly = 170 * beat, 190
+    Draw.shape("soft", 309 - d, ly - d, d * 2, d * 2, { 235, 22, 98, 0.6 })
+    Draw.shape("circle", 309 - d / 2, ly - d / 2, d, d, PINK)
+    if picture then Draw.image({ key = picture, name = PICTURE }, 309 - d / 2, ly - d / 2, d, d, { 255, 255, 255 }) end
+    local ring = 170 + ((t * 70) % 90)
+    Draw.shape("ring", 309 - ring / 2, ly - ring / 2, ring, ring, { 255, 90, 160, math.max(0, 0.8 - ((t * 70) % 90) / 90) })
+    -- the name and the line under it, over the water
+    words("Boat Hoes", 312, 814, 46, "bold", { 120, 4, 50 }, "center")
+    words("Boat Hoes", 309, 810, 46, "bold", WHITE, "center")
+    words("Your boat, right to the water.", 309, 876, 17, "plain", { 255, 150, 190 }, "center")
+    -- the bar: it fills while it shows, then a light runs along it until the boats are there
+    local bw, bx, by = 300, 159, 960
+    Draw.round_rect(bx, by, bw, 8, 4, { 30, 6, 26 })
+    local fill = math.min(1, t / SPLASH)
+    Draw.round_rect(bx, by, math.max(8, bw * fill), 8, 4, PINK)
+    local run = bx + ((t * 260) % (bw + 80)) - 40
+    Draw.shape("soft", run - 40, by - 16, 80, 40, { 255, 200, 230, 0.7 })
+    Draw.set_alpha(1)
 end
 
 local function paint()
     Draw.rect(0, 0, 618, 1080, BLACK)
-    if since < 0.9 or not state then splash() elseif page and state.boats[at] then boatPage() else listPage() end
+    if since < SPLASH or not state then splash() elseif page and state.boats[at] then boatPage() else listPage() end
 end
 
 -- ---- the buttons ----
@@ -183,7 +235,7 @@ local function close()
     send("gone")
 end
 local function buttons()
-    if since < 0.9 or not state then
+    if since < SPLASH or not state then
         if Input.pressed("back") then close() end
         return
     end

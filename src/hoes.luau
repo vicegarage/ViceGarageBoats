@@ -206,7 +206,7 @@ local function splash()
     -- the name and the line under it, over the water
     words("Boat Hoes", 312, 814, 46, "bold", { 120, 4, 50 }, "center")
     words("Boat Hoes", 309, 810, 46, "bold", WHITE, "center")
-    words("Your boat, right to the water.", 309, 876, 17, "plain", { 255, 150, 190 }, "center")
+    words("Your boat. Our girls. No questions asked.", 309, 876, 17, "plain", { 255, 150, 190 }, "center")
     -- the bar: it fills while it shows, then a light runs along it until the boats are there
     local bw, bx, by = 300, 159, 960
     Draw.round_rect(bx, by, bw, 8, 4, { 30, 6, 26 })

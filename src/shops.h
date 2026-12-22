@@ -7,21 +7,36 @@ namespace shops {
 
 // Each shop has a garage with its door open (seen 2026-12-21): a boat that fits stands in it on a trailer while the menu is open.
 struct Garage {
-    float x, y, floor, heading;  // where the trailer stands; heading: of its front, degrees, 0 north, turning left
-    float cx, cy, cz, tx, ty, tz;  // the camera inside, and what it looks at (chosen from pictures, 2026-12-21; the door need not show, the user)
+    float x, y, floor, heading;  // a point inside; heading: towards the open door, degrees, 0 north, turning left. Boats stand nose to the door,
+                                 // as cars do (the user, 2026-12-21)
+    float cx, cy, cz, tx, ty, tz;  // the camera inside, and what it looks at, for a trailer standing at x, y (chosen from pictures, 2026-12-21)
+    float door, back;            // m from x, y to the door, along heading, and to the back wall, the other way (measured 2026-12-21)
 };
+// Where a trailer and its boat stand in a garage, along the heading from x, y, from the models' lengths (their own low and high y).
+// The boat lies in the middle of the trailer's bed: from its rear to the winch post, 1.2 m short of its front. The two stay at x, y (where the camera
+// was chosen for), moved only as far as they must to keep half a metre from the door and from the back wall. fits false: they are too long for
+// this garage, and the boat stays in the water.
+struct Stand { bool fits; float trailer, boat; };
+constexpr float kWinch = 1.2f, kRoom = .5f;
+constexpr Stand standIn(const Garage& g, float tLow, float tHigh, float bLow, float bHigh) {
+    const float o = (tLow + tHigh - kWinch) / 2 - (bLow + bHigh) / 2;
+    const float rear = tLow < bLow + o ? tLow : bLow + o, front = tHigh > bHigh + o ? tHigh : bHigh + o;
+    const float lo = -g.back + kRoom - rear, hi = g.door - kRoom - front, at = 0 < lo ? lo : 0 > hi ? hi : 0;
+    return {lo <= hi, at, at + o};
+}
 struct Shop {
     const char* name;
     float x, y, heading;  // where the boat lies: degrees, 0 north, turning left
     float cam;            // where the camera stands: degrees from the bow, turning left
     Garage garage;
 };
-// Measured in the game with a boat of 9 m in each.
+// Measured in the game with a boat of 9 m in each. Door and back wall (2026-12-21): rays from the spot where nothing stood in the way, and pictures
+// along the heading; a little short where the halls are full of things.
 inline constexpr Shop kAll[] = {
-    {"Rub 'n' Tug Marine - Lift", -6347, -6285, 290, 35, {-6370, -6260, 2.7f, 250, -6364, -6255, 4.6f, -6372, -6261, 3.6f}},  // Shoreman Ships Co.
-    {"Rub 'n' Tug Marine - Slipway", 738, -1746, 0, 35, {746, -1781, 2.0f, 45, 752.5f, -1775.5f, 4.4f, 747.1f, -1783.1f, 3.2f}},  // Versal Marine
-    {"Rub 'n' Tug Marine - North Slipway", -1155, 7663, 330, 35, {-1177.39f, 7625.59f, 2.91f, 5.3f, -1172, 7632, 4.6f, -1177.4f, 7625.6f, 3.5f}},  // Overkeel Boatyard: its own trailer's place
-    {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 4.0f, -6631, 3011, 5.3f, -6644, 3017, 4.4f}},  // Hargrove Service Co.: its own trailer's place
+    {"Rub 'n' Tug Marine - Lift", -6347, -6285, 290, 35, {-6370, -6260, 2.7f, 250, -6364, -6255, 4.6f, -6372, -6261, 3.6f, 3.75f, 13.4f}},  // Shoreman Ships Co.
+    {"Rub 'n' Tug Marine - Slipway", 738, -1746, 0, 35, {746, -1781, 2.0f, 45, 752.5f, -1775.5f, 4.4f, 747.1f, -1783.1f, 3.2f, 6, 15}},  // Versal Marine
+    {"Rub 'n' Tug Marine - North Slipway", -1155, 7663, 330, 35, {-1177.39f, 7625.59f, 2.91f, 5.3f, -1172, 7632, 4.6f, -1177.4f, 7625.6f, 3.5f, 14, 9}},  // Overkeel Boatyard: its own trailer's place
+    {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 184, -6631, 3011, 5.3f, -6644, 3017, 4.4f, 6.3f, 14}},  // Hargrove Service Co.: its own trailer's place
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
 constexpr float kRadius = 22, kSpeed = 4, kGone = 40;  // m, m/s, m: a wide area in front of the shop (the user, 2026-12-21: not so far in)

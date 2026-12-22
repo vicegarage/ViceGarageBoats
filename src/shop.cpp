@@ -138,9 +138,10 @@ bool loadModel(uint64_t model) {
     }
     return false;
 }
-void garageCamera(const shops::Garage& g, float length) {  // chosen for a boat of 6 m; it sees more of a longer one rather than standing back into a wall
-    const float x = g.cx, y = g.cy, z = g.cz, fov = std::fmin(58 + std::fmax(length - 6, 0.f) * 2.2f, 85.f);
-    const float dx = g.tx - x, dy = g.ty - y, pitch = std::atan2(g.tz - z, std::hypot(dx, dy)), yaw = std::atan2(-dx, dy);
+void garageCamera(const shops::Garage& g, float length, float along) {  // chosen for a boat of 6 m; it sees more of a longer one rather than standing back into a wall
+    const float h = g.heading * kDegree, mx = -std::sin(h) * along, my = std::cos(h) * along;  // it goes with the trailer
+    const float x = g.cx + mx, y = g.cy + my, z = g.cz, fov = std::fmin(58 + std::fmax(length - 6, 0.f) * 2.2f, 85.f);
+    const float dx = g.tx + mx - x, dy = g.ty + my - y, pitch = std::atan2(g.tz - z, std::hypot(dx, dy)), yaw = std::atan2(-dx, dy);
     const int was = g_open.handle;
     g_open.handle = static_cast<int>(host::native(0xD81D29F467466460ull, {0x019286A9, calls::two(x, y), bits(z), bits(pitch), bits(yaw), bits(fov), 1, 2}));  // CREATE_CAMERA_WITH_PARAMS
     host::native(0x9EC7FF3778D6A435ull, {static_cast<uint64_t>(g_open.handle), 1});  // SET_CAM_ACTIVE
@@ -209,6 +210,26 @@ void unseen(const Handle& h) {
     host::native(0xF6BAC47309907DF6ull, {h.a, h.b, 0, 0});  // SET_ENTITY_COLLISION
     hold(h, true);
 }
+// Stairs on wheels and stepladders stand in the shops' halls, some in front of the boat (the user, 2026-12-21: remove them). They are part of the
+// map, so they are hidden by model around the garage while the boat is in it, and come back when it leaves.
+constexpr uint64_t kInTheWay[] = {
+    0x9678E38670CA3DCBull,  // prop_am_step_roller_01a
+    0x9A89449001867691ull,  // prop_am_step_platform_01a
+    0x32C13A53EB4589F3ull,  // prop_am_steps_airport_01a
+    0x4E8F043C31FADE51ull,  // prop_am_trailer_stairs_01a
+    0x63777BBBDF0B8F35ull,  // prop_am_trailer_stairs_01b
+    0x5FEEDF1C7720A0B6ull,  // prop_am_trailer_stairs_01c
+    0x56DD465C2AD9E0F3ull,  // prop_am_trailer_stairs_02a
+    0x05C596E847A704C4ull, 0x02D713BF2457A91Aull, 0x4A4CEE2D483032F2ull, 0x6DA90734925D9EC8ull, 0x701C51189AB5E1ECull,  // prop_am_stepladder_02a..06a
+    0x2091B7ECD5B020B8ull, 0x6DFD3D1762D308BBull, 0x0B14EC47E31A5043ull, 0x7B0A4C31E0523DA4ull,                       // and 07a..10a
+};
+constexpr float kClear = 14;  // m around the garage's point
+constexpr float kUnder = 6;  // m: our trailer, between visits, unseen (vehiclesNear looks round height 0, so not deeper)
+void inTheWay(const shops::Garage& g, bool hide) {
+    for (const uint64_t m : kInTheWay)
+        if (hide) host::native(0x04C3BBD9F967B74Cull, {calls::two(g.x, g.y), bits(g.floor + 1), bits(kClear), m, 1});  // CREATE_MODEL_HIDE
+        else host::native(0x8909DEC5C0C7567Aull, {calls::two(g.x, g.y), bits(g.floor + 1), bits(kClear), m, 0});      // REMOVE_MODEL_HIDE
+}
 bool intoGarage(const Handle& boat) {
     const shops::Shop& s = shops::kAll[g_open.shop];
     const shops::Garage& g = s.garage;
@@ -219,18 +240,24 @@ bool intoGarage(const Handle& boat) {
     if (t.trailer < 0) return game::logf("the boat stays in the water: no trailer fits a boat of %.1f x %.1f m", high[1] - low[1], high[2] - low[2]), false;
     const uint64_t tm = shops::kTrailers[t.trailer].model;
     if (!loadModel(tm)) return game::logf("the trailer did not load"), false;
+    alignas(16) float tLow[4] = {}, tHigh[4] = {};
+    host::native(0x2FAB58182347222Aull, {tm, reinterpret_cast<uint64_t>(tLow), reinterpret_cast<uint64_t>(tHigh)});  // GET_MODEL_DIMENSIONS
+    const shops::Stand st = shops::standIn(g, tLow[1], tHigh[1], low[1], high[1]);
+    if (!st.fits) return game::logf("the boat stays in the water: with its trailer it is %.1f m long, too long for this garage", std::fmax(tHigh[1], high[1]) - std::fmin(tLow[1], low[1])), false;
+    const float nx = -std::sin(g.heading * kDegree), ny = std::cos(g.heading * kDegree);
+    const float trX = g.x + nx * st.trailer, trY = g.y + ny * st.trailer, boX = g.x + nx * st.boat, boY = g.y + ny * st.boat;
     const float tz = g.floor + 1.15f;  // a trailer's own point is that high above its wheels
     const auto atSpot = [&](const Handle& h) {
         const calls::Vec p = calls::position(h);
-        return std::hypot(p.x - g.x, p.y - g.y) < 1 && std::fabs(p.z - tz) < 2.5f;
+        return std::hypot(p.x - g.x, p.y - g.y) < 9 && (std::fabs(p.z - tz) < 2.5f || std::fabs(p.z - (tz - kUnder)) < 2.5f);  // ours: in the garage, or put under it
     };
     Handle tr;  // ours from before, if it is the one that fits
-    calls::vehiclesNear(g.x, g.y, 7, [&](const Handle& h) {
+    calls::vehiclesNear(g.x, g.y, 9, [&](const Handle& h) {
         if (!tr && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == tm && atSpot(h)) tr = h;
     });
     const Handle held = tr ? loadOf(tr, g.x, g.y) : Handle{};
-    calls::vehiclesNear(g.x, g.y, 9, [&](const Handle& h) {  // what else stands in the garage: boats and boat trailers, never one the player has registered
-        if (h == boat || h == tr || h == held || dock::isMine(h) || (host::native(0xCB9B2320262E3240ull, {h.a, h.b, 0x45EEBD7D}) & 0xFF)) return;  // DECOR_EXIST_ON: a registered one
+    calls::vehiclesNear(g.x, g.y, 15, [&](const Handle& h) {  // what else stands in the garage: boats and boat trailers, never one the player has registered
+        if (h == boat || h == tr || h == held || dock::isMine(h)) return;  // never a registered one. (Not by the garage mark: the game's own boats in the halls have it too)
         const uint64_t m = host::native(0x6DEF2C9A2589560Cull, {h.a, h.b});
         bool trailer = false;
         for (const shops::Trailer& k : shops::kTrailers) trailer |= k.model == m;
@@ -238,7 +265,7 @@ bool intoGarage(const Handle& boat) {
         else if (dock::isBoat(h)) dock::takeAway(h);
     });
     if (!tr) {
-        if (static_cast<int32_t>(host::native(0x5649534543525631ull, {tm, calls::two(g.x, g.y), bits(tz), bits(g.heading * kDegree)})) != 1)  // VISE::_CREATE_VEHICLE
+        if (static_cast<int32_t>(host::native(0x5649534543525631ull, {tm, calls::two(trX, trY), bits(tz), bits(g.heading * kDegree)})) != 1)  // VISE::_CREATE_VEHICLE
             return game::logf("no trailer was made"), false;
         for (int i = 0; i < 60 && !tr; i++, host::wait(0))
             calls::vehiclesNear(g.x, g.y, 7, [&](const Handle& h) {
@@ -246,15 +273,17 @@ bool intoGarage(const Handle& boat) {
             });
         if (!tr) return game::logf("the trailer was not found"), false;
     }
-    place(tr, g.x, g.y, tz, g.heading), hold(tr, true);
+    inTheWay(g, true);
+    place(tr, trX, trY, tz, g.heading), hold(tr, true);
+    host::native(0x37B27ED0E86B4B03ull, {tr.a, tr.b, 1});  // SET_ENTITY_VISIBLE: it was put away unseen
     host::native(0x9A3497DBF63B5E2Eull, {tm});  // SET_MODEL_AS_NO_LONGER_NEEDED
     g_open.trailer = tr;
     const float bz = tz + t.above;
     if (const Handle l = loadOf(tr, g.x, g.y)) unseen(l);
     aside(true, s.x, s.y, g_open.waterZ + 1), unmark(boat);
     host::native(0x7DDC3C721FC840F9ull, {boat.a, boat.b, tr.a, tr.b, 0});  // SET_ENTITY_NO_COLLISION_ENTITY: the two do not push each other
-    place(boat, g.x, g.y, bz, g.heading);
-    garageCamera(g, high[1] - low[1]);
+    place(boat, boX, boY, bz, g.heading);
+    garageCamera(g, high[1] - low[1], st.trailer);
     game::logf("the boat stands on trailer %d in the garage, %.2f m above it%s", t.trailer, t.above,
         (host::native(0x40A63F48119529C5ull, {boat.a, boat.b}) & 0xFF) ? ", and it is tied to something" : "");  // IS_ENTITY_ATTACHED
     return true;
@@ -266,7 +295,13 @@ void outOfGarage() {
     const Handle b = g_open.boat;
     if (calls::exists(b)) place(b, s.x, s.y, g_open.waterZ, s.heading);  // still frozen, back in the water
     host::wait(0);
-    g_open.trailer = {};  // it stays, frozen: see dropTrailer
+    inTheWay(s.garage, false);
+    if (calls::exists(g_open.trailer)) {  // it stays, frozen, under the floor (see dropTrailer): where the game puts a boat of its own into the garage
+        const calls::Vec p = calls::position(g_open.trailer);  // later, the two would hit each other (one burnt, 2026-12-21)
+        place(g_open.trailer, p.x, p.y, p.z - kUnder, s.garage.heading);
+        host::native(0x37B27ED0E86B4B03ull, {g_open.trailer.a, g_open.trailer.b, 0});  // SET_ENTITY_VISIBLE
+    }
+    g_open.trailer = {};
     seen();
     remark(b);
     if (calls::exists(b)) hold(b, false), atTheWheel(b);

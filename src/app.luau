@@ -1,9 +1,9 @@
 -- The ViceGarage app on the game's phone (family.h). Every mod of the ViceGarage family carries this file and writes it into VISE's
--- scripts folder with two lines on top: MOD, its own name, and ICON, the app's picture. All copies run; they agree which one shows
+-- scripts folder with lines on top: MOD, its own name, ICON, the app's tile, and SPLASH, the picture shown as it opens. All copies run; they agree which one shows
 -- the app (the newest BUILD, then the first name), and every mod sends that one its section over the event bus (family_wire.h).
 -- The app is drawn onto the display of the phone in the hand, with VISE's UI kit (scripts\lib, part of VISE's install): a list with a
 -- tab for each mod, a page for a row with a price or more to say, and a page for its question. Pad and keyboard both work.
-local BUILD = 7  -- this script's own: raise it with every change, so the newest copy shows the app
+local BUILD = 9  -- this script's own: raise it with every change, so the newest copy shows the app
 local V = 1      -- the protocol's (family_wire.h)
 local SELF = "vicegarage_app_" .. string.lower(MOD)
 local g = vise.gameui
@@ -17,6 +17,10 @@ local Draw: any, Input: any = UI and UI.draw, UI and UI.input
 if UI then
     Input.bind("accept", { "SHIFT", "RETURN" }, nil, "Shift")
     Input.bind("back", { "R", "BACK" }, nil, "R")
+    -- The tabs: the keys the launchers' keyboard maps give LB and RB (Tab, Q). The kit's own Q and E would clash: there E is a
+    -- d-pad direction and Q is RB, so Q went forward a tab and E changed prices.
+    Input.bind("tab_left", { "TAB" }, nil, "Tab")
+    Input.bind("tab_right", { "Q" }, nil, "Q")
 end
 
 local here = false    -- our own plugin answered: without it this copy stays silent
@@ -27,6 +31,7 @@ local app: number? = nil
 local picture: string? = nil
 local wait = 0.0      -- seconds until the next try at the tile
 local toldIcon = false
+local splash: string? = nil  -- the splash picture, loaded at the first opening ("" when it can't be)
 local notice: string? = nil -- the game's own page saying the kit is missing
 
 local function hello(kind: string, answer: boolean?)
@@ -131,6 +136,8 @@ end
 
 -- ---- where the player is in the app ----
 local open = false
+local since = 0.0            -- seconds since the app opened: the splash shows first
+local SPLASH_TIME = 0.9
 local lost = 0.0             -- seconds without a phone to draw on
 local hold = 0.0             -- the phone gets its buttons back this long after we close, so our Back does not close the phone too
 local tab = ""               -- the mod whose tab is shown
@@ -318,8 +325,14 @@ local function askPage(r: any)
     button("No", y + 116, not yes)
 end
 
+local function splashing(): boolean return since < SPLASH_TIME and splash ~= nil and splash ~= "" end
+
 local function paint()
     Draw.rect(0, 0, 618, 1080, BLACK)
+    if splashing() then
+        Draw.image({ key = splash, name = SPLASH }, 0, 0, 618, 1080, { 255, 255, 255 })
+        return
+    end
     local s, all, r = now()
     if not s then
         words("ViceGarage", LEFT, 46, 25, "bold", WHITE)
@@ -355,6 +368,10 @@ local function leaveQuestion(r: any)
 end
 
 local function buttons()
+    if splashing() then
+        if Input.pressed("back") then close() end
+        return
+    end
     local s, all, r = now()
     local back, accept = Input.pressed("back"), Input.pressed("accept")
     local side = if Input.pressed("right") then "right" elseif Input.pressed("left") then "left" else nil
@@ -381,7 +398,7 @@ local function buttons()
             return
         end
         if back then return close() end
-        local i = math.clamp(at[tab] + step, 1, math.max(1, #s.rows))
+        local i = (at[tab] - 1 + step) % math.max(1, #s.rows) + 1  -- round from the last row to the first and back
         at[tab] = i
         local one = s.rows[i]
         if not one then return end
@@ -401,7 +418,12 @@ local function start(dt: number)
         if type(h) == "string" then notice = h else say("no page: " .. tostring(why)) end
         return
     end
-    open, lost, inside, asking, tab, at, first = true, 0, nil, false, "", {}, {}
+    open, lost, inside, asking, tab, at, first, since = true, 0, nil, false, "", {}, {}, 0
+    if splash == nil then
+        local k, why = if type(SPLASH) == "string" then g.picture_load(SPLASH) else nil, "no splash named"
+        splash = if type(k) == "string" then k else ""
+        if splash == "" then say("no splash: " .. tostring(why)) end
+    end
     Input.poll(dt)
     Input.settle()  -- the press that opened the app
 end
@@ -499,6 +521,7 @@ vise.on_tick(function(dt: number)
     end
     if g.phone.app_poll(app) == app and not open and hold <= 0 then start(dt) end
     if not open then return end
+    since += dt
     Input.poll(dt)  -- before the controls go off: the kit reads some pads through them
     phoneDeaf()
     buttons()

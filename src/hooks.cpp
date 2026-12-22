@@ -143,10 +143,43 @@ void eye(const boats::Eye& e) {
     g_eye = e;
     ReleaseSRWLockExclusive(&g_lock);
 }
+// The list is also kept where the next copy of the mod finds it after a hot reload: without it that copy did not know the boats lying in the
+// world as the player's, and made them again.
+constexpr const char* kKept = "ViceGarageBoats-made";
+void keep() {
+    static char t[64 * 44 + 16];
+    int n = 0;
+    AcquireSRWLockShared(&g_lock);
+    n += snprintf(t + n, sizeof(t) - n, "%u", g_nextMade);
+    for (const Made& m : g_madeBoats)
+        if (m.a || m.b) n += snprintf(t + n, sizeof(t) - n, " %llX:%llX:%X", static_cast<unsigned long long>(m.a), static_cast<unsigned long long>(m.b), m.look);
+    ReleaseSRWLockShared(&g_lock);
+    SetEnvironmentVariableA(kKept, t);
+}
 void own(uint64_t a, uint64_t b, uint32_t look) {
     AcquireSRWLockExclusive(&g_lock);
     g_madeBoats[g_nextMade++ % 64] = {a, b, look};
     ReleaseSRWLockExclusive(&g_lock);
+    keep();
+}
+void recall() {
+    static char t[64 * 44 + 16];
+    if (!GetEnvironmentVariableA(kKept, t, sizeof(t))) return;
+    char* at = t;
+    const unsigned long next = strtoul(at, &at, 10);
+    AcquireSRWLockExclusive(&g_lock);
+    int i = 0;
+    for (; i < 64 && *at; i++) {
+        unsigned long long a = 0, b = 0;
+        unsigned int look = 0;
+        if (sscanf_s(at, " %llX:%llX:%X", &a, &b, &look) != 3) break;
+        g_madeBoats[i] = {a, b, look};
+        at = strchr(at + 1, ' ');
+        if (!at) { i++; break; }
+    }
+    g_nextMade = static_cast<uint32_t>(i < 64 ? i : next);
+    ReleaseSRWLockExclusive(&g_lock);
+    game::logf("%d boats from before the reload are known again", i);
 }
 Twin twin(uint64_t inA, uint64_t inB, bool (*exists)(uint64_t a, uint64_t b)) {
     Made m[64];
@@ -170,6 +203,7 @@ void disown(uint64_t a, uint64_t b) {
     for (Made& m : g_madeBoats)
         if (m.a == a && m.b == b) m = {};
     ReleaseSRWLockExclusive(&g_lock);
+    keep();
 }
 Twin withLook(uint32_t look, bool (*exists)(uint64_t a, uint64_t b)) {
     Made m[64];

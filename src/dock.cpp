@@ -143,7 +143,20 @@ static uint32_t g_out = 0;  // the look of the boat that is out
 constexpr uint32_t kStoredAs = 0x45EEBD7D;
 struct Number { calls::Handle boat; uint64_t is = 0; ULONGLONG back = 0; };
 static Number g_number;
-void saveLoaded() { g_number = {}, g_out = 0, g_car[0] = g_car[1] = {}; }
+// Which boat is out is kept where the next copy of the mod finds it after a hot reload.
+constexpr const char* kOutKept = "ViceGarageBoats-out";
+void setOut(uint32_t look) {
+    if (look == g_out) return;
+    g_out = look;
+    char t[16];
+    snprintf(t, sizeof(t), "%X", look);
+    SetEnvironmentVariableA(kOutKept, look ? t : nullptr);
+}
+void recallOut() {
+    char t[16];
+    if (GetEnvironmentVariableA(kOutKept, t, sizeof(t))) g_out = strtoul(t, nullptr, 16);
+}
+void saveLoaded() { g_number = {}, setOut(0), g_car[0] = g_car[1] = {}; }
 
 // When the game hears that the player leaves a garage, it looks up which stored vehicle the one they sit in is, by a number it has put on it, and makes
 // that the vehicle in use. A boat is never that (the user's rule), so its number is off while the game looks (recorded 2026-12-21: within 0.1 s).
@@ -201,13 +214,13 @@ void takeAway(const calls::Handle& boat) {
 
 // As with the cars of the delivery app: the boat that was ordered, registered or got into last is out, any other is back in its berth. The
 // berth is still its own, so it only has to go, and the game puts it there when the player comes to the marina.
-void out(uint32_t look) { g_out = look; }
+void out(uint32_t look) { setOut(look); }
 uint32_t outLook() { return g_out; }
 void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
     const calls::Handle in = calls::vehicleOf(ped);
     const uint32_t sitsIn = in ? hooks::lookOf(in.a, in.b) : 0;
     static uint32_t before = 0;  // only getting in counts: another one can be ordered from the seat
-    if (sitsIn && sitsIn != before) g_out = sitsIn;
+    if (sitsIn && sitsIn != before) setOut(sitsIn);
     before = sitsIn;
     if (!g_out) return;
     const calls::Vec p = calls::position(ped);

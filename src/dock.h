@@ -24,6 +24,7 @@ struct Room { int free = 0, all = 0; };
 Room room(uint8_t* gameBase, const bool (&owned)[marinas::kCount], sizes::Size size);  // the berths in the player's marinas a boat of that size may have
 void keepFree(const calls::Handle& ped, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second: the game's own boats out of the player's berths
 void saveLoaded();
+void recallOut();  // the boat that was out before a hot reload
 const boats::Kind* kindOf(const calls::Handle& vehicle);  // null: no boat or jet ski
 bool isBoat(const calls::Handle& vehicle);
 bool isMine(const calls::Handle& vehicle);  // a registered one

@@ -92,6 +92,7 @@ DWORD WINAPI keepRows(void* module) {
         tables::loaded(g_base);  // they have to know where the game is before the first hook is called
         why = hooks::add(g_base);
         g_off = why != nullptr;
+        if (!why) hooks::recall(), dock::recallOut();  // after a hot reload: the boats the copy before knew, and the one out
     }
     if (!g_stop) letViceGarageGoFirst();
     if (!g_stop) {

@@ -22,14 +22,16 @@ buy, four Rub 'n' Tug Marine shops, a phone app that brings your boats to you, a
 | Tequesta Dock | Tequesta Retreat | 1 medium, 1 big | $150,000 | your 5th home |
 
 A marina stays on sale, and stays yours, after the story moves you to another home. In the app you can set it as your destination or
-see it on the map. A boat takes a berth of its size or bigger. The biggest yachts don't fit in any berth.
+see it on the map. Move the cursor over a marina on the map to see the boats you keep there and how many berths are empty. A boat takes a berth of its size or bigger. The biggest yachts don't fit in any berth.
 
 <p align="center"><img src="images/6-realty-app.jpg" width="800" alt="Visitor Center Dock and Bayside Marina in the realty app"></p>
 
+<p align="center"><img src="images/9-map-card.jpg" width="800" alt="The map with Visitor Center Dock: two boats and one empty berth"></p>
+
 ## Rub 'n' Tug Marine
 
-Four boat shops, in Southwind, Tequesta, Millport and Port Gellhorn. They are on your map, with a filter of their own under
-Vehicles, next to the Pay 'n' Sprays. Slow down in front of one and its menu opens. Your boat goes up on a
+Four boat shops, in Southwind, Tequesta, Millport and Port Gellhorn. Each one is on your map once you have uncovered that
+part of it, with a filter of their own under Vehicles, next to the Pay 'n' Sprays. Slow down in front of one and its menu opens. Your boat goes up on a
 trailer that fits it, in the shop's own garage. Sailing boats and boats too big for a trailer stay in the water.
 
 - **Register:** the fee is what the game asks for a car of the same price, and at least $1,500, $6,000 or $20,000 for a small,

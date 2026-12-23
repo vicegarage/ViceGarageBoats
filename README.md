@@ -80,6 +80,8 @@ Each plugin works on its own, and they work together.
 - [ViceGaragePics](https://github.com/vicegarage/ViceGaragePics): a picture of each of your cars in the delivery app, and of your boats in
   Boat Hoes.
 
+All three in one zip, always the newest versions: [ViceGarage-Suite.zip](https://github.com/vicegarage/vicegarage/releases/latest/download/ViceGarage-Suite.zip).
+
 ## Before you install
 
 > **First release. Back up your saves first.**

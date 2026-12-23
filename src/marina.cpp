@@ -77,11 +77,6 @@ void letParqGoFirst() {
 // Runs from the mod's start: the rows must be there before a save that holds a marina is read. Puts them back if the game reads its
 // tables again. The thread holds the module until VISE stops the mod.
 DWORD WINAPI keepRows(void* module) {
-    settings::load(module);
-    if (parqInstalled()) tables::withParq();
-    while (!g_stop && !(g_base = host::gameBase())) Sleep(10);
-    if (!g_stop)
-        if (const char* no = hooks::guard(g_base)) game::logf("the marinas may come too late for a save: %s", no);
 #ifdef VGB_TEST_LATE  // a test build: this thread sleeps while the save is read
     while (!g_stop && !tables::has(g_base, kAll[0].item)) Sleep(100);
 #endif
@@ -224,6 +219,11 @@ const char* supported() {
 bool start() {
     HMODULE h = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&keepRows), &h)) return false;
+    // What a save needs goes in here and not on the thread, which can come too late when the PC is busy.
+    settings::load(h);
+    if (parqInstalled()) tables::withParq();
+    g_base = host::gameBase();  // known: supported() has looked through the game's code
+    if (const char* no = hooks::guard(g_base)) game::logf("the marinas may come too late for a save: %s", no);
     g_keeper = CreateThread(nullptr, 0, keepRows, h, 0, nullptr);
     if (!g_keeper) FreeLibrary(h);
     if (g_keeper) shop::start(), hoes::start();

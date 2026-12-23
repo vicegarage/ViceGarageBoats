@@ -18,9 +18,22 @@ namespace {
 
 using namespace rows;
 
-constexpr uint32_t kGameGarage = 0x0F5C8469;  // one the realty app sells. Its name is a plain text, as ours are
-
+// The game has two kinds of text: plain words, and a list of forms to choose from (one or many, him or her). Ours are plain. Which kind a text of the
+// game's is depends on the language: Mitchel Auto Center is plain in English and a list in French. So never take the functions of one of its
+// texts for ours without knowing it is plain: read as a list, ours stop the game.
 struct Text { void* const* functions; const char* words; };
+std::atomic<void* const*> g_plain{nullptr};  // the functions of a plain text, from the first one of the game's that comes by
+// A plain text is known by its second function, which gives the words: a checksum of all its code. It has no addresses in it.
+constexpr size_t kGiveWords = 33;
+constexpr uint64_t kGiveWordsSum = 0x51E35394F366C3D8ull;
+bool isPlain(const Text* t) {
+    void* functions[2];
+    uint8_t code[kGiveWords];
+    if (!copy(functions, t->functions, sizeof(functions)) || !copy(code, functions[1], sizeof(code))) return false;
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (const uint8_t b : code) h = (h ^ b) * 0x100000001B3ull;
+    return h == kGiveWordsSum;
+}
 using Find = Text* (*)(uint32_t tables, void* list, uint32_t key);
 Find o_find;
 // The texts in add()'s memory: the marinas' names, their lines with the berths, the boat shops' names, what the map says about the shops.
@@ -39,34 +52,30 @@ constexpr Berth kBerthWords[] = {{0x75F513FA, "Secure ~b~berths~b~ for your boat
 constexpr int kBerthTexts = sizeof(kBerthWords) / sizeof(kBerthWords[0]);
 Text* g_berths;  // in memory of its own, never freed either
 Text* g_ours;  // one for each marina. Never freed, as the game may keep a text
-std::atomic<void* const*> g_plain{nullptr};  // the functions of a plain text, from the game's own garage
 
 Text* hkFind(uint32_t tables, void* list, uint32_t key) {
     Text* t = o_find(tables, list, key);
+    void* const* plain = g_plain.load(std::memory_order_relaxed);
+    if (!plain) {
+        if (!t || !isPlain(t)) return t;
+        g_plain = plain = t->functions;
+    }
+    const auto ours = [plain](Text& text) {
+        text.functions = plain;
+        return &text;
+    };
     if (t && shops::byPlace(icons::focus()) >= 0)  // a Pay 'n' Spray's words about itself while the map shows one of the boat shops: ours
         for (const uint32_t say : shops::kSprayAbout)
-            if (key == say) {
-                g_ours[kAboutText].functions = t->functions;
-                return &g_ours[kAboutText];
-            }
+            if (key == say) return ours(g_ours[kAboutText]);
     if (const uint32_t i = key - kBerthWord; !t && i < static_cast<uint32_t>(kBerthTexts))
-        if (const Text* like = o_find(tables, list, kBerthWords[i].key)) {
-            g_berths[i].functions = like->functions;
-            return &g_berths[i];
-        }
+        return ours(g_berths[i]);
     int marina = t ? -1 : marinas::byPlace(key);
     if (marina < 0 && !t)
         if (const int b = marinas::byBerthsKey(key); b >= 0) marina = marinas::kCount + b;  // the line with the berths
         else if (const int s = shops::byPlace(key); s >= 0) marina = kShopText + s;          // a boat shop's name
         else if (key == shops::kAboutKey) marina = kAboutText;                                // what the map says about them
         else if (key == shops::kGroup) marina = kGroupText;                                   // their group's name on the map: its id
-    if (marina < 0) return t;
-    void* const* plain = g_plain;
-    if (!plain)
-        if (const Text* like = o_find(tables, list, kGameGarage)) g_plain = plain = like->functions;
-    if (!plain) return nullptr;
-    g_ours[marina].functions = plain;
-    return &g_ours[marina];
+    return marina < 0 ? t : ours(g_ours[marina]);
 }
 
 using MakeText = void* (*)(uint8_t** field, uint32_t, uint32_t key, void* numbers, void* more);

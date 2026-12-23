@@ -8,7 +8,7 @@
 
 namespace {
 
-constexpr char kVersion[] = "0.1.2";
+constexpr char kVersion[] = "0.1.3";
 
 const char* start() {
     if (const char* why = marina::supported()) return why;

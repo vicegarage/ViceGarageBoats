@@ -22,6 +22,7 @@ void keepIcon();  // every frame: the boat that is out has the icon the game giv
 void takeAway(const calls::Handle& boat);  // out of the world: DELETE_VEHICLE does nothing to those VISE has made
 struct Room { int free = 0, all = 0; };
 Room room(uint8_t* gameBase, const bool (&owned)[marinas::kCount], sizes::Size size);  // the berths in the player's marinas a boat of that size may have
+int freeIn(uint8_t* gameBase, int marina);  // the free berths in one of the player's marinas; -1: not known
 void keepFree(const calls::Handle& ped, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second: the game's own boats out of the player's berths
 void saveLoaded();
 void recallOut();  // the boat that was out before a hot reload

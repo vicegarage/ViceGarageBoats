@@ -79,6 +79,7 @@ void rekey(uint8_t* row, uint32_t stride, const Marina& m) {
 
 // The marina's points: its berths in place of the copied garage's spots, the garage's other points moved along. A point is 0x40 bytes:
 // name, area, +0x10 x y z x, +0x20 heading in radians, +0x24 kind.
+uint8_t g_berthPoints[marinas::kCount][kBerths][0x40];  // see berthPoints
 bool pointsOf(uint8_t* row, const Marina& m) {
     const uint16_t c = at<uint16_t>(row + 0x60);
     uint8_t old[16 * 0x40], zone[0x10];
@@ -97,17 +98,20 @@ bool pointsOf(uint8_t* row, const Marina& m) {
     const auto put = [](uint8_t* p, float x, float y, float z) { at<float>(p + 0x10) = at<float>(p + 0x1C) = x, at<float>(p + 0x14) = y, at<float>(p + 0x18) = z; };
     float was[3];
     memcpy(was, spot + 0x10, sizeof(was));
+    const auto berthPoint = [&](uint8_t* p, int i) {
+        memcpy(p, spot, 0x40);
+        at<uint32_t>(p) = marinas::berthName(marinas::slotOf(m, i));
+        put(p, m.berths[i].x, m.berths[i].y, marinas::kWaterline);
+        at<float>(p + 0x20) = m.berths[i].heading * 0.01745329252f;
+    };
+    for (int i = 0; i < m.count; i++) berthPoint(g_berthPoints[&m - marinas::kAll][i], i);
     int n = 0;
 #ifndef VGB_BERTH_POINTS  // no parking points for the berths (the user, 2026-12-21): the game counts no spots in a marina and puts no boat out; moor.cpp does
     for (int i = 0; i < 0; i++) {
 #else
     for (int i = 0; i < m.count; i++) {
 #endif
-        uint8_t* p = points + 0x40 * n++;
-        memcpy(p, spot, 0x40);
-        at<uint32_t>(p) = marinas::berthName(marinas::slotOf(m, i));
-        put(p, m.berths[i].x, m.berths[i].y, marinas::kWaterline);
-        at<float>(p + 0x20) = m.berths[i].heading * 0.01745329252f;
+        berthPoint(points + 0x40 * n++, i);
     }
     for (int i = 0; i < c; i++) {
         uint8_t* o = old + i * 0x40;
@@ -278,6 +282,7 @@ bool keep(uint8_t* gameBase, bool afterViceGarage) {
     return all;
 }
 const char* whyNot() { return g_why; }
+const void* berthPoints(int marina) { return *reinterpret_cast<const uint32_t*>(g_berthPoints[marina][0]) ? g_berthPoints[marina] : nullptr; }
 bool loaded(uint8_t* gameBase) {
     g_base = gameBase;
     uint8_t *h = holder(kTables[kItems]), *rows = nullptr;

@@ -331,6 +331,19 @@ void berthLeftOver(uint8_t* base, uint32_t inventory, const bool (&owned)[kCount
     lo = hi = 0, again = t + (done ? 0 : 60000);
 }
 
+int freeIn(uint8_t* base, int marina) {
+    static owned::Holder h;
+    if (!owned::holderOf(base, kAll[marina].item, h)) return -1;
+    int n = 0;
+    for (int i = 0; i < kAll[marina].count; i++) {
+        const uint32_t slot = marinas::berthName(marinas::slotOf(kAll[marina], i));
+        bool taken = false;
+        for (int t = 0; t < h.count; t++) taken |= h.taken[t] == slot;
+        n += !taken;
+    }
+    return n;
+}
+
 Room room(uint8_t* base, const bool (&owned)[kCount], Size size) {
     const Berths b = berths(base, 0, 0, owned, size);
     return {b.free, b.all};

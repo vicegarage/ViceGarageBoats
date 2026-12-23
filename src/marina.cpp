@@ -309,7 +309,7 @@ void script() {
         }
         for (int g = 0; g < kCount; g++) {
             const bool forSale = home && sale::onSale(g, home);
-            icons::keep(g, sale::iconFor(owned[g], forSale));
+            icons::keep(g, sale::iconFor(owned[g], forSale), owned[g] ? dock::freeIn(g_base, g) : -1);
             if (!sure || !(forSale || owned[g])) continue;
             if (listing::unlocked(g) < 0 && !noFlag[g]) {
                 noFlag[g] = true;  // once for each save

@@ -10,6 +10,7 @@ namespace where {
 namespace {
 uint32_t g_at[kPlaces];
 bool g_done = false;
+static_assert(kPrintCount <= find::kMostPrints, "find::all takes no more prints than that");
 }  // namespace
 
 const char* look(const uint8_t* image) {

@@ -5,6 +5,7 @@
 #include <cstdint>
 
 namespace find {
+constexpr int kMostPrints = 128;
 struct Print { uint32_t size, upTo; uint64_t sum; };  // upTo: how much of it counts. Launchers put code of their own into some functions
 struct From { int print; uint32_t at; };  // at 0: the function itself; otherwise what the number there in its code points to
 

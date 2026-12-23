@@ -51,7 +51,7 @@ uint64_t sumOf(const Image& i, uint32_t f, uint32_t size) {
 }  // namespace
 
 bool all(const uint8_t* image, const Print* prints, int printCount, const From* from, int places, uint32_t* out, int& bad) {
-    constexpr int kMost = 64;
+    constexpr int kMost = kMostPrints;
     Image i{};
     bad = -1;
     if (printCount > kMost || !read(image, i)) return false;

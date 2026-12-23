@@ -14,6 +14,7 @@
 #include "over.h"
 #include "rows.h"
 #include "shops.h"
+#include "tables.h"
 #include "where.h"
 
 namespace icons {
@@ -22,7 +23,7 @@ namespace {
 // The game's styles for a garage on sale and for the player's own, and the picture both have.
 constexpr uint32_t kForSale = 0xE87FC040, kOwned = 0x493FE1FE, kGarage = 0x79B23F08;
 
-struct Made { std::atomic<int32_t> id; sale::Icon icon; };  // the id is read by the game's scripts too
+struct Made { std::atomic<int32_t> id; sale::Icon icon; std::atomic<int> free; };  // the id is read by the game's scripts too
 Made g_made[marinas::kCount];
 std::atomic<int32_t> g_shopIcon[shops::kCount];  // the boat shops' icons: also read by the game's scripts
 std::atomic<int32_t> g_groupIcon{0};             // the icon of their group: the map takes its row's picture and name from it
@@ -34,7 +35,9 @@ uint64_t two(float x, float y) {
     memcpy(&a, &x, 4), memcpy(&b, &y, 4);
     return a | uint64_t(b) << 32;
 }
-bool exists(int32_t id) { return id && (host::native(0xBF7F4C4E327D05E8ull, {static_cast<uint32_t>(id)}) & 0xFF); }  // DOES_BLIP_EXIST
+// Has the player uncovered this part of the map? The game's own question about its fog, with the id it uses itself.
+bool uncovered(float x, float y, float z) { return host::native(0x7F9AA9034D23A7FBull, {two(x, y), two(z, 0), 0x36548962}) & 0xFF; }  // _IS_LOCATION_REVEALED_IN_FOW_AREA
+bool exists(int32_t id) { return id &&(host::native(0xBF7F4C4E327D05E8ull, {static_cast<uint32_t>(id)}) & 0xFF); }  // DOES_BLIP_EXIST
 
 // What the realty app asks for "Set destination" and "View on map": a place's icon, and its position.
 // The game looks these up among its own places only. Never answer its other question, which place an icon is of:
@@ -107,9 +110,13 @@ constexpr where::Place kAbout[] = {where::kPlaceType,
                                    where::kPlaceCategory};
 constexpr int kAbouts = sizeof(kAbout) / sizeof(kAbout[0]), kShown = 2;
 Native o_about[kAbouts];
+// The place whose card the map makes: it asks what to show first, then the rest, for its spots and vehicles. What it highlights (g_focus)
+// comes before that or after it (seen 2026-12-22), so it can still be the place before.
+std::atomic<uint32_t> g_card{0};
 template <int I> void hkAbout(Call* c) {
     if (c->argc < 1 || c->argc > 4) return o_about[I](c);
     const uint32_t place = static_cast<uint32_t>(c->args[0]);
+    if (I == kShown) g_card = place;
     const bool group = place == shops::kGroup, shop = group || shops::byPlace(place) >= 0;
     if (!shop && marinas::byPlace(place) < 0) return o_about[I](c);
     const uint32_t like = group ? kPayNSprays : shop ? kGamePayNSpray : kGameGarage;
@@ -175,6 +182,78 @@ void askSwapped(Native o, Call* c) {
         if (w[i] == like || (id == shops::kGroup && w[i] == 0x8CB0CA9B)) out[i] = id;
 }
 
+// The place the map shows: it says so when it highlights one and when one has been looked at. names.cpp asks it.
+std::atomic<uint32_t> g_focus{0};
+
+// Which place an icon is of, asked by the map's scripts when the cursor is on one: with an answer the map shows all it knows about the
+// place, without one only the icon's name. Only these two natives answer for ours, never the function under them (see hkIconOf).
+uint32_t placeOf(int32_t icon) {
+    if (icon <= 0) return 0;
+    for (int i = 0; i < marinas::kCount; i++)
+        if (g_made[i].id == icon) return marinas::kAll[i].place;
+    for (int i = 0; i < shops::kCount; i++)
+        if (g_shopIcon[i] == icon) return shops::kPlaces[i];
+    return 0;
+}
+Native o_placeOf[2];
+template <int I> void hkPlaceOf(Call* c) {
+    const uint32_t place = c->argc >= 1 && c->ret ? placeOf(static_cast<int32_t>(c->args[0])) : 0;
+    if (!place) return o_placeOf[I](c);
+    c->ret[0] = place;
+}
+
+// What the map says of a garage's spots, for the marinas: how many there are when it is for sale, how many are free or that it is full when
+// it is the player's. Their berths are no spots to the game (tables.cpp), so it is told of them only for the marina's card; the
+// words "parking spots" become berths in names.cpp.
+Native o_spots, o_free, o_flags;
+int shownMarina(const Call* c) {
+    const uint32_t id = idOf(c);
+    return c->ret && id == g_card ? marinas::byPlace(id) : -1;
+}
+void hkSpots(Call* c) {  // answers a list: where, how many, the size of one
+    const int marina = shownMarina(c);
+    const void* const berths = marina < 0 ? nullptr : tables::berthPoints(marina);
+    if (!berths) return o_spots(c);
+    c->ret[0] = reinterpret_cast<uint64_t>(berths), c->ret[1] = static_cast<uint32_t>(marinas::kAll[marina].count) | 0x40ull << 32;
+}
+void hkFree(Call* c) {  // the low byte: the free ones, 255 for none
+    const int marina = shownMarina(c);
+    o_free(c);
+    if (marina >= 0 && g_made[marina].icon == sale::Icon::owned && g_made[marina].free > 0) c->ret[0] = static_cast<uint32_t>(g_made[marina].free);
+}
+// The picture beside each vehicle in a garage: a car or a motorcycle. For the boats in a marina the game picks the car. All cards share one
+// icon with the car, made for the first and kept (seen 2026-12-22), so it gets the boat for a marina's card and the car back for the next.
+Native o_picture, o_styled;
+constexpr uint32_t kCar = 0x682549AA, kBoat = 0x525CC367, kInCard = 0xC8A4C90E;  // blip_car, blip_boat; the style of the icons in a card
+std::atomic<int32_t> g_newest{0}, g_shared{0};                                       // the last icon made with that style; the one with the car
+void hkStyled(Call* c) {
+    const bool inCard = c->argc >= 1 && static_cast<uint32_t>(c->args[0]) == kInCard;
+    o_styled(c);
+    if (inCard && c->ret) g_newest = static_cast<int32_t>(c->ret[0]);
+}
+void picture(Call* c, int32_t id, uint32_t what, uint64_t more) {
+    uint64_t args[3] = {static_cast<uint32_t>(id), what, more};
+    Call ours{args, c->ret, 3, c->retc};
+    o_picture(&ours);
+}
+void hkPicture(Call* c) {
+    const int32_t id = static_cast<int32_t>(idOf(c));
+    if (c->argc != 3 || static_cast<uint32_t>(c->args[1]) != kCar || !id || id != g_newest) return o_picture(c);
+    g_shared = id;
+    picture(c, id, marinas::byPlace(g_card) < 0 ? kCar : kBoat, c->args[2]);
+}
+
+void hkFlags(Call* c) {  // asked for every card of an owned garage, before its vehicles. A full marina answers as a full garage of the game's
+    const int marina = shownMarina(c);
+    if (const int32_t id = g_shared; id && idOf(c) == g_card) {  // the game leaves an icon that is gone alone
+        uint64_t none[2] = {};
+        Call paint{nullptr, none, 0, 0};
+        picture(&paint, id, marina < 0 ? kCar : kBoat, 1);
+    }
+    o_flags(c);
+    if (marina >= 0 && g_made[marina].icon == sale::Icon::owned && !g_made[marina].free) c->ret[0] = 0x1081;
+}
+
 // The groups in a category: an object of the game's with the ids in it (seen 2026-12-22: +8 count, +0xC room, +0x10 size 4, from +0x28
 // the ids). It is the game's own list, kept: writing ours into it made the game stop (seen 2026-12-22). The map's script gets a copy
 // with ours among the Vehicles' own groups.
@@ -182,6 +261,9 @@ Native o_members;
 void hkMembers(Call* c) {
     o_members(c);
     if (idOf(c) != kVehicles || c->argc > 4 || !c->ret || !c->ret[0]) return;
+    bool any = false;  // as the game's own groups: not in the list before one of its places is
+    for (const std::atomic<int32_t>& icon : g_shopIcon) any |= icon != 0;
+    if (!any) return;
     constexpr uint32_t kMost = 24;
     alignas(16) static uint8_t copy[0x28 + 4 * kMost];
     const uint8_t* const list = reinterpret_cast<const uint8_t*>(c->ret[0]);
@@ -215,8 +297,6 @@ void hkBlipFor(Call* c) {
     if (!icon) return o_blipFor(c);
     c->ret[0] = static_cast<uint32_t>(icon);
 }
-// The place the map shows: it says so when it highlights one and when one has been looked at. names.cpp asks it.
-std::atomic<uint32_t> g_focus{0};
 Native o_highlight, o_viewed;
 // ---- the boat shops' own filter ----
 // What the map draws while a group is open (seen 2026-12-22): the map's screen looks the group's record up in its lists (the function
@@ -281,7 +361,11 @@ uint8_t* hkRecord(void* lists, uint16_t count, uint32_t key, uint32_t id) {
     return ours ? ours : game;
 }
 
-void hkHighlight(Call* c) { g_focus = idOf(c), o_highlight(c); }
+void hkHighlight(Call* c) {
+    g_focus = idOf(c);
+    if (!g_focus) g_card = 0;  // nothing any more, or the map was closed
+    o_highlight(c);
+}
 void hkViewed(Call* c) {
     const uint32_t id = idOf(c);
     const bool group = id == shops::kGroup;
@@ -355,6 +439,13 @@ const char* onMap() {
                                                                               {where::kLocationNameHash, &hkNameHash, &o_nameHash},
                                                                               {where::kHighlightLocation, &hkHighlight, &o_highlight},
                                                                               {where::kViewedLocation, &hkViewed, &o_viewed},
+                                                                              {where::kEstateSpots, &hkSpots, &o_spots},
+                                                                              {where::kEstateFree, &hkFree, &o_free},
+                                                                              {where::kPlaceFlags, &hkFlags, &o_flags},
+                                                                              {where::kBlipPicture, &hkPicture, &o_picture},
+                                                                              {where::kIconWithStyle, &hkStyled, &o_styled},
+                                                                              {where::kPlaceOfBlip, &hkPlaceOf<0>, &o_placeOf[0]},
+                                                                              {where::kPlaceOfBlipAndIndex, &hkPlaceOf<1>, &o_placeOf[1]},
                                                                               {where::kGroupMembers, &hkMembers, &o_members}};  // last: then the group is seen
     for (const auto& n : natives)
         if (const char* why = host::hook(where::rva(n.at), reinterpret_cast<void*>(n.ours), reinterpret_cast<void**>(n.theirs))) return why;
@@ -364,17 +455,23 @@ const char* onMap() {
 
 
 uint32_t focus() { return g_focus; }
+uint32_t card() { return g_card; }
 
 const char* answer() {
     const char* why = over::hook(where::rva(where::kIconOf), &hkIconOf, &o_iconOf);
     return why ? why : over::hook(where::rva(where::kPositionOf), &hkPositionOf, &o_positionOf);
 }
 
-void keep(int marina, sale::Icon icon) {
+void keep(int marina, sale::Icon icon, int free) {
     Made& m = g_made[marina];
     const int32_t old = m.id;
-    const bool there = exists(old);
-    if (there && m.icon == icon) return;
+    const bool there = exists(old), full = icon == sale::Icon::owned && !free, was = m.icon == sale::Icon::owned && !m.free;
+    constexpr uint32_t kFull = 0xAAFEF267;  // the car beside the icon of a garage of the game's with no free spot
+    m.free = free;
+    if (there && m.icon == icon) {
+        if (full != was) host::native(full ? 0x40E921D099D2C9B5ull : 0xC2873E904FA62842ull, {static_cast<uint32_t>(old), kFull});  // BLIP_ADD_MODIFIER, BLIP_REMOVE_MODIFIER
+        return;
+    }
     if (there) {
         m.id = 0;
         alignas(16) int32_t id[4] = {old};
@@ -388,10 +485,12 @@ void keep(int marina, sale::Icon icon) {
     const uint32_t id = static_cast<uint32_t>(made);
     host::native(0xF812ADA38B08B2CDull, {id, kGarage, 0});  // SET_BLIP_SPRITE
     host::native(0xDDBB343E2839E45Eull, {id, l.place});     // _BLIP_SET_TEXT_BY_HASH: the marina's name
+    if (full) host::native(0x40E921D099D2C9B5ull, {id, kFull});
     m.id = made;
 }
 
-// The boat shops' icons: the game drops icons when a save is loaded, so each one is looked for now and then and made again when it is gone.
+// The boat shops' icons, each from when the player has uncovered its part of the map, as the game's own shops: without its icon a shop is
+// not in the map's list either. The game drops icons when a save is loaded, so each one is looked for now and then and made again when it is gone.
 // The ids are kept where the next copy of the mod finds them after a hot reload, so that it does not add a second set.
 void keepShops() {
     // The shops' icons have the style of the game's mod shops: those of its Pay 'n' Sprays are not drawn for ours (seen 2026-12-22).
@@ -417,9 +516,16 @@ void keepShops() {
     at = now;
     bool changed = false;
     for (int i = 0; i < kIcons; i++) {
-        if (*ids[i] > 0 && exists(*ids[i])) continue;
         const shops::Shop& s = shops::kAll[i < shops::kCount ? i : 0];
-        const bool group = i == shops::kCount;
+        const bool group = i == shops::kCount, there = *ids[i] > 0 && exists(*ids[i]);
+        if (!group && !uncovered(s.x, s.y, s.garage.floor)) {  // it can also be covered again: an earlier save was loaded
+            if (!*ids[i]) continue;
+            alignas(16) int32_t id[4] = {*ids[i]};
+            *ids[i] = 0, changed = true;
+            if (there) host::native(0xB8555AB50D3C3625ull, {reinterpret_cast<uint64_t>(id)});  // REMOVE_BLIP
+            continue;
+        }
+        if (there) continue;
         const int32_t made = static_cast<int32_t>(host::native(0x09692FFDAAB262ACull, {group ? kGroupStyle : kShopStyle, two(s.x, s.y), two(s.garage.floor, 0)}));  // BLIP_ADD_FOR_COORDS
         *ids[i] = made > 0 ? made : 0, changed = true;
         if (made <= 0) continue;

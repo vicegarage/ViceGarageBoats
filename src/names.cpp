@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "game.h"
 #include "host.h"
 #include "icons.h"
 #include "marinas.h"
@@ -26,6 +27,17 @@ Find o_find;
 constexpr int kShopText = 2 * marinas::kCount, kAboutText = kShopText + shops::kCount, kGroupText = kAboutText + 1;
 static_assert((kGroupText + 1) * sizeof(Text) <= 0x400 && 0xB00 + sizeof(shops::kGroupName) <= 0xC00 && 0x800 + marinas::kCount * 96 <= 0xA00 && 0xA00 + shops::kCount * 64 <= 0xC00 &&
                   sizeof(shops::kAbout) <= 0x400, "the texts overlap in add()'s memory");
+// The game's words about a garage on the map, and ours for a marina. Ours have ids of their own, from kBerthWord on: the map makes a card's
+// texts from their ids, so the one it asks for is changed there.
+constexpr uint32_t kBerthWord = 0x7647B590;
+struct Berth { uint32_t key; char words[96]; };
+constexpr Berth kBerthWords[] = {{0x75F513FA, "Secure ~b~berths~b~ for your boats. Boats moored here will be safe until you take them out."},
+                                 {0xC9AF6B1C, "Berths"},              // Parking Spots
+                                 {0x28289E3D, "+1 Empty Berth"},      // +1 Empty Parking Spot
+                                 {0x6626C03C, "+~1~ Empty Berths"},   // the same for more
+                                 {0x45F38A6E, "Berths Full"}};        // Parking Full
+constexpr int kBerthTexts = sizeof(kBerthWords) / sizeof(kBerthWords[0]);
+Text* g_berths;  // in memory of its own, never freed either
 Text* g_ours;  // one for each marina. Never freed, as the game may keep a text
 std::atomic<void* const*> g_plain{nullptr};  // the functions of a plain text, from the game's own garage
 
@@ -37,6 +49,11 @@ Text* hkFind(uint32_t tables, void* list, uint32_t key) {
                 g_ours[kAboutText].functions = t->functions;
                 return &g_ours[kAboutText];
             }
+    if (const uint32_t i = key - kBerthWord; !t && i < static_cast<uint32_t>(kBerthTexts))
+        if (const Text* like = o_find(tables, list, kBerthWords[i].key)) {
+            g_berths[i].functions = like->functions;
+            return &g_berths[i];
+        }
     int marina = t ? -1 : marinas::byPlace(key);
     if (marina < 0 && !t)
         if (const int b = marinas::byBerthsKey(key); b >= 0) marina = marinas::kCount + b;  // the line with the berths
@@ -52,11 +69,23 @@ Text* hkFind(uint32_t tables, void* list, uint32_t key) {
     return &g_ours[marina];
 }
 
+using MakeText = void* (*)(uint8_t** field, uint32_t, uint32_t key, void* numbers, void* more);
+MakeText o_makeText;
+void* hkMakeText(uint8_t** field, uint32_t a, uint32_t key, void* numbers, void* more) {
+    for (int i = 0; i < kBerthTexts; i++)
+        if (key == kBerthWords[i].key && marinas::byPlace(icons::card()) >= 0) key = kBerthWord + i;
+    return o_makeText(field, a, key, numbers, more);
+}
+
 }  // namespace
 
 const char* add() {
     uint8_t* m = memory(0x1000);
-    if (!m) return "no memory";
+    uint8_t* b = memory(sizeof(kBerthWords) + kBerthTexts * sizeof(Text));
+    if (!m || !b) return "no memory";
+    g_berths = reinterpret_cast<Text*>(b);
+    memcpy(b + kBerthTexts * sizeof(Text), kBerthWords, sizeof(kBerthWords));
+    for (int i = 0; i < kBerthTexts; i++) g_berths[i].words = reinterpret_cast<const Berth*>(b + kBerthTexts * sizeof(Text))[i].words;
     g_ours = reinterpret_cast<Text*>(m);
     for (int i = 0; i < marinas::kCount; i++) {
         char* words = reinterpret_cast<char*>(m + 0x400 + i * 64);
@@ -84,7 +113,9 @@ const char* add() {
     char* group = reinterpret_cast<char*>(m + 0xB00);
     strcpy_s(group, 0x100, shops::kGroupName);
     g_ours[kGroupText].words = group;
-    return over::hook(where::rva(where::kFindText), &hkFind, &o_find);
+    if (const char* why = over::hook(where::rva(where::kFindText), &hkFind, &o_find)) return why;
+    if (const char* why = over::hook(where::rva(where::kMakeText), &hkMakeText, &o_makeText)) game::logf("the map says parking spots of the marinas: %s", why);
+    return nullptr;
 }
 
 }  // namespace names

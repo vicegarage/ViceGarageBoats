@@ -17,5 +17,8 @@ void addPlaces();
 void takePlacesOut();
 void withParq();  // Parq is installed: before anything else here
 bool placesIn();
+// A marina's berths as the game writes down the spots of a garage, 0x40 bytes each, for the map's words about it. They are in no table: the
+// game counts no spots in a marina. Null before the table of places was read.
+const void* berthPoints(int marina);
 
 }  // namespace tables

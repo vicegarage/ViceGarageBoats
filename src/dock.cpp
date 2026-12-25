@@ -30,14 +30,16 @@ Berths berths(uint8_t* base, float x, float y, const bool (&owned)[kCount], Size
     Berths b;
     float least = 1e9f;
     Size best = Size::none;
+    if (size == Size::none) return b;
     for (int g = 0; g < kCount; g++) {
         if (!owned[g] || !owned::holderOf(base, kAll[g].item, h)) continue;
         const float d = std::hypot(kAll[g].at.x - x, kAll[g].at.y - y);
-        for (int i = 0; i < kAll[g].count; i++) {
-            const Size s = kAll[g].berths[i].size;
+        for (int i = 0; i < kAll[g].count + marinas::kSpare; i++) {
+            const bool real = i < kAll[g].count;
+            const Size s = real ? kAll[g].berths[i].size : Size::none;  // a spare one is the last to be chosen
             if (s < size) continue;
             b.all++;
-            const uint32_t slot = marinas::berthName(marinas::slotOf(kAll[g], i));
+            const uint32_t slot = marinas::berthName(real ? marinas::slotOf(kAll[g], i) : marinas::kBerths + i - kAll[g].count);
             bool taken = false;
             for (int t = 0; t < h.count; t++) taken |= h.taken[t] == slot;
             if (taken) continue;
@@ -57,7 +59,7 @@ bool inBerth(const owned::Vehicle& v) {
     const int g = marinas::byItem(v.garage);
     for (int i = 0; g >= 0 && i < kAll[g].count; i++)
         if (marinas::berthName(marinas::slotOf(kAll[g], i)) == v.slot) return kAll[g].berths[i].size >= sizeOf(v.key);
-    return false;
+    return g >= 0 && marinas::isSpare(v.slot);
 }
 
 // What the game writes itself into the item of a vehicle that is put away.
@@ -71,7 +73,7 @@ const owned::Vehicle* find(uint8_t* base, uint32_t lo, uint32_t hi) { return own
 // from its own shops.
 bool pay(uint32_t inventory, const owned::Money& money, uint32_t item, uint32_t price, uint32_t fee, const owned::Holder& into, uint32_t slot) {
     if (!listing::setPriceOf(item, fee)) return game::logf("%08X has no price", item), false;
-    const bool bought = gifts::buy(inventory, money, item, into.idLo, into.idHi, slot);
+    const bool bought = gifts::buy(inventory, money, item, fee, into.idLo, into.idHi, slot);
     listing::setPriceOf(item, price);
     return bought;
 }
@@ -113,6 +115,12 @@ bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uin
     return true;
 }
 
+// The car each character used last, to be given back when the game puts a boat in its place.
+struct Car { uint32_t lo = 0, hi = 0, state = 0; };
+Car g_car[2];
+
+}  // namespace
+
 // Another item of the game for the same model that can be registered: the game has two of some boats (Skivvy, Airgator, Lure Predator) and
 // refuses to sell the first of them (status 6, seen 2026-12-21), so registering falls back to the other.
 const boats::Kind* sameModel(const boats::Kind& k) {
@@ -121,12 +129,6 @@ const boats::Kind* sameModel(const boats::Kind& k) {
         if (&o != &k && o.keeps && o.item != k.item && host::native(0x745232A5EAF4CDBFull, {o.model}) == model) return &o;
     return nullptr;
 }
-
-// The car each character used last, to be given back when the game puts a boat in its place.
-struct Car { uint32_t lo = 0, hi = 0, state = 0; };
-Car g_car[2];
-
-}  // namespace
 
 // The kind of boat a vehicle is: the game gives 64-bit models, and makes them from the 32-bit ones its items have.
 const boats::Kind* kindOf(const calls::Handle& v) {
@@ -141,6 +143,28 @@ const boats::Kind* kindOf(const calls::Handle& v) {
 }
 bool isBoat(const calls::Handle& v) { return kindOf(v) != nullptr; }
 bool isMine(const calls::Handle& v) { return v && hooks::isOwn(v.a, v.b); }
+// Whose it is, to the game. Its garage script tells it for every vehicle of the player's that it puts out (recorded 2026-12-24, script 5B5EEFFE), so a car
+// from the car delivery app has an owner. A boat has none until told, in its berth or brought: being on its deck was trespassing, and a witness brought a star (B-029).
+void giveOwner(const calls::Handle& ped, const calls::Handle& vehicle) {
+    struct alignas(16) Owner { uint64_t none = 0, a, b; uint32_t kind = 1, flags = 2, rest[8] = {}; } owner{0, ped.a, ped.b};
+    static_assert(sizeof(Owner) == 64);
+    host::native(0x0E710EB3F36CCAC4ull, {vehicle.a, vehicle.b, reinterpret_cast<uint64_t>(&owner)});  // _SET_ENTITY_OWNER
+}
+void giveOwner(const calls::Handle& ped) {
+    static hooks::Twin told[64];
+    hooks::Twin v;
+    uint32_t look = 0;
+    for (int i = 0; hooks::made(i, v, look); i++) {
+        if (!v.a || !calls::exists({v.a, v.b})) continue;
+        const bool before = v.a == told[i].a && v.b == told[i].b;
+        // Now and then the owner is gone when the player has sat down at the wheel (3 of 11 times), as the garage script takes the boat for the player's.
+        alignas(16) uint64_t has[32] = {};
+        if (before && (host::native(0x2C729AAE36200A80ull, {v.a, v.b, reinterpret_cast<uint64_t>(has)}) & 0xFF)) continue;  // _GET_ENTITY_MOST_RECENT_OWNER_DATA
+        giveOwner(ped, {v.a, v.b});
+        told[i] = v;
+        game::logf("boat %08X is the player's property%s", look, before ? " again" : "");
+    }
+}
 static uint32_t g_out = 0;  // the look of the boat that is out
 constexpr uint32_t kStoredAs = 0x45EEBD7D;
 struct Number { calls::Handle boat; uint64_t is = 0; ULONGLONG back = 0; };
@@ -208,7 +232,9 @@ void takeAway(const calls::Handle& boat) {
     host::native(0x73B58F071DF56F62ull, {reinterpret_cast<uint64_t>(handle)});  // DELETE_VEHICLE
     host::wait(0);
     if (!calls::exists(boat)) return;
-    const calls::Vec p = calls::position(boat);  // far off and deep down, where the game clears it away by itself
+    const calls::Vec p = calls::position(boat), me = calls::position(calls::player());
+    if (std::hypot(p.x - me.x, p.y - me.y) < 6 && std::fabs(p.z - me.z) < 6) return game::logf("a boat could not be taken away: the player is on it");  // would go down with it
+    // far off and deep down, where the game clears it away by itself
     host::native(0x53E25C7ADC65CCAEull, {boat.a, boat.b, calls::two(p.x + 3000, p.y - 3000), calls::bits(-150), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET
     alignas(16) uint64_t left[2] = {boat.a, boat.b};
     host::native(0xBE729DC69D64058Bull, {reinterpret_cast<uint64_t>(left)});  // SET_VEHICLE_AS_NO_LONGER_NEEDED
@@ -218,7 +244,7 @@ void takeAway(const calls::Handle& boat) {
 // berth is still its own, so it only has to go, and the game puts it there when the player comes to the marina.
 void out(uint32_t look) { setOut(look); }
 uint32_t outLook() { return g_out; }
-void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
+void sendBack(const calls::Handle& ped, const bool (&owned)[kCount], const calls::Handle& inShop) {
     const calls::Handle in = calls::vehicleOf(ped);
     const uint32_t sitsIn = in ? hooks::lookOf(in.a, in.b) : 0;
     static uint32_t before = 0;  // only getting in counts: another one can be ordered from the seat
@@ -230,7 +256,7 @@ void sendBack(const calls::Handle& ped, const bool (&owned)[kCount]) {
     uint32_t look = 0;
     for (int i = 0; hooks::made(i, v, look); i++) {
         const calls::Handle h{v.a, v.b};
-        if (!h || !look || look == g_out || h == in || !calls::exists(h)) continue;
+        if (!h || !look || look == g_out || h == in || h == inShop || !calls::exists(h)) continue;  // the shop's: a test boat registered there is not the one out, and went as soon as the camera looked past it (2026-12-25)
         const calls::Vec b = calls::position(h);
         const float d = std::hypot(b.x - p.x, b.y - p.y);
         if (d < 8) continue;  // the player may stand on it
@@ -335,8 +361,8 @@ int freeIn(uint8_t* base, int marina) {
     static owned::Holder h;
     if (!owned::holderOf(base, kAll[marina].item, h)) return -1;
     int n = 0;
-    for (int i = 0; i < kAll[marina].count; i++) {
-        const uint32_t slot = marinas::berthName(marinas::slotOf(kAll[marina], i));
+    for (int i = 0; i < kAll[marina].count + marinas::kSpare; i++) {
+        const uint32_t slot = marinas::berthName(i < kAll[marina].count ? marinas::slotOf(kAll[marina], i) : marinas::kBerths + i - kAll[marina].count);
         bool taken = false;
         for (int t = 0; t < h.count; t++) taken |= h.taken[t] == slot;
         n += !taken;

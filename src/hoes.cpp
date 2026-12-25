@@ -51,20 +51,20 @@ uint64_t modelOf(const owned::Vehicle& v) {
 
 static unsigned g_ordered = 0;  // orders taken since the start: the app puts the phone away when this changes
 void send(uint8_t* base, const calls::Handle& ped) {
-    static char json[12000];
+    static char json[32000];
     shop::wire::Out o{json, sizeof(json)};
     char price[16];
     snprintf(price, sizeof(price), "$%u", kFee);
     char ordered[12];
     snprintf(ordered, sizeof(ordered), "%u", g_ordered);
     o.raw("{\"v\":1"), o.field("price", price), o.field("ordered", ordered), o.raw(",\"boats\":[");
-    const owned::Vehicle* list[64];
+    const owned::Vehicle* list[128];
     int n = 0;
     if (owned::read(base, g_all))
-        for (int i = 0; i < g_all.count && n < 64; i++)
+        for (int i = 0; i < g_all.count && n < 128; i++)
             if (const owned::Vehicle& v = g_all.all[i]; v.boat && !v.empty() && v.look) list[n++] = &v;
     std::stable_sort(list, list + n, [](const owned::Vehicle* a, const owned::Vehicle* b) { return marinas::byItem(a->garage) < marinas::byItem(b->garage); });
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && o.n < 6200; i++) {  // VISE drops a message much longer than that
         const int g = marinas::byItem(list[i]->garage);
         char id[12];
         alignas(16) char name[256] = {};

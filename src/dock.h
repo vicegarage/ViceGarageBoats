@@ -16,7 +16,7 @@ void keepCar(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas:
 void oneOfEach(const calls::Handle& in);  // in: what the player sits in
 uint32_t outLook();  // the look of the boat that is out, 0: none
 void out(uint32_t look);  // that boat is the one that is out now: ordered
-void sendBack(const calls::Handle& ped, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second: only one is out, the others go back to their berths
+void sendBack(const calls::Handle& ped, const bool (&owned)[marinas::kCount], const calls::Handle& inShop);  // from the script, a few times a second: only one is out, the others go back to their berths
 void pulseIcon();  // the boat is made for a delivery: the icon pulses for a while and shows from afar, as a delivered car's does
 void keepIcon();  // every frame: the boat that is out has the icon the game gives the vehicle in use
 void takeAway(const calls::Handle& boat);  // out of the world: DELETE_VEHICLE does nothing to those VISE has made
@@ -27,6 +27,9 @@ void keepFree(const calls::Handle& ped, const bool (&owned)[marinas::kCount]);  
 void saveLoaded();
 void recallOut();  // the boat that was out before a hot reload
 const boats::Kind* kindOf(const calls::Handle& vehicle);  // null: no boat or jet ski
+const boats::Kind* sameModel(const boats::Kind& kind);     // the game's other item for the same model; null: there is one only
 bool isBoat(const calls::Handle& vehicle);
 bool isMine(const calls::Handle& vehicle);  // a registered one
+void giveOwner(const calls::Handle& ped, const calls::Handle& vehicle);  // it is that person's property
+void giveOwner(const calls::Handle& ped);  // from the script, a few times a second: the registered boats in the world are that person's property
 }  // namespace dock

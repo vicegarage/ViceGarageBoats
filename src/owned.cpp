@@ -120,7 +120,7 @@ bool holderOf(uint8_t* base, uint32_t property, Holder& out) {
     if (!holder) return false;
     out.count = 0, left = 200;
     walk(base, holder, 0, left, [&](uint8_t* p, const Item& i, uint32_t) {
-        if (p != holder && out.count < 64) out.taken[out.count++] = i.at<uint32_t>(0x40);
+        if (p != holder && out.count < 128) out.taken[out.count++] = i.at<uint32_t>(0x40);
         return p == holder;
     });
     return true;
@@ -146,7 +146,7 @@ bool holderOf(uint8_t* base, In in, Holder& out) {
     out.idLo = i.at<uint32_t>(0x2C), out.idHi = i.at<uint32_t>(0x28), out.count = 0;
     int left = 200;
     walk(base, holder, 0, left, [&](uint8_t* p, const Item& c, uint32_t) {
-        if (p != holder && out.count < 64) out.taken[out.count++] = c.at<uint32_t>(0x40);
+        if (p != holder && out.count < 128) out.taken[out.count++] = c.at<uint32_t>(0x40);
         return p == holder;
     });
     return true;

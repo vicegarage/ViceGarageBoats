@@ -6,6 +6,6 @@
 
 namespace fuel {
 // From the script, a few times a second.
-void look(uint8_t* gameBase, const calls::Handle& ped, const calls::Vec& at);
+void look(uint8_t* gameBase, const calls::Handle& ped, const calls::Vec& at, bool inShop);
 void saveLoaded();
 }  // namespace fuel

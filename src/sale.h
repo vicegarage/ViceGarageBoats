@@ -29,6 +29,8 @@ uint32_t registerFee(uint32_t price, uint32_t percent);
 // the game prices some big boats lower than a 10 m one). size: 0 small, 1 medium, 2 big.
 constexpr uint32_t kLeastFee[3] = {1500, 6000, 20000};
 uint32_t boatFee(uint32_t price, int size, uint32_t percent);
+// What the shop pays for a boat: the game's sale price, less what its repairs cost; never nothing.
+constexpr uint32_t sellPrice(uint32_t dollars, uint32_t repairs) { return dollars > repairs + 5 ? dollars - repairs : dollars ? 5 : 0; }
 constexpr uint32_t kMostPercent = 400, kPercentStep = 25;
 
 constexpr uint32_t kMostDollars = 10000000;

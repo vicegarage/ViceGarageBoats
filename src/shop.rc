@@ -1,6 +1,7 @@
 // The boat shops' menu (shop.h): its script, and its digits and signs, which shop.cpp writes into VISE's scripts folder.
 201 RCDATA "shop.luau"
 202 RCDATA "shop_art.png"
+206 RCDATA "shop_finish.png"  // what the paint types look like on the swatches (tools/make-finish-art.py)
 // The Boat Hoes tile (hoes.h) and its icon.
 203 RCDATA "hoes.luau"
 204 RCDATA "hoes_icon.png"

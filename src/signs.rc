@@ -1,0 +1,2 @@
+// The picture on the signs at the boat shops (signs.cpp): the user's own, 1024 x 1024 with its smaller sizes, BC7, in the order the graphics card reads it.
+301 RCDATA "signs/face.bc7"

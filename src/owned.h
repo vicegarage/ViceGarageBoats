@@ -26,7 +26,7 @@ struct List {
 bool read(uint8_t* gameBase, List& out);
 
 // The item that holds a garage's or marina's slots, for the player's own property. Its id: where a vehicle is moved to.
-struct Holder { uint32_t idLo = 0, idHi = 0, taken[64] = {}; int count = 0; };
+struct Holder { uint32_t idLo = 0, idHi = 0, taken[128] = {}; int count = 0; };
 bool holderOf(uint8_t* gameBase, uint32_t property, Holder& out);
 
 // The character whose inventory that is, as the game writes it into the vehicle he or she uses.

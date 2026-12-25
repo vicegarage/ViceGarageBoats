@@ -41,8 +41,13 @@ uint32_t registerFee(uint32_t price, uint32_t percent) {
 }
 
 uint32_t boatFee(uint32_t price, int size, uint32_t percent) {
+#ifdef VGB_EDITOR  // a test build: every boat for a dollar
+    (void)price, (void)size, (void)percent;
+    return 1;
+#else
     const uint32_t asCar = registerFee(price, 100), least = size >= 0 && size < 3 ? kLeastFee[size] : 0;
     return static_cast<uint32_t>(uint64_t(asCar > least ? asCar : least) * percent / 100);
+#endif
 }
 
 static float toBerths(int marina, float x, float y) {

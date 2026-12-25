@@ -9,8 +9,10 @@ enum class Size : uint8_t { small, medium, big, none };  // none: too big for an
 constexpr int kCount = 3;
 
 // What fits: measured with a boat of each size docked in the game (Squalo, Torlan, Dibnah), and up to 0.7 m more where the next one is hardly bigger.
+// Big takes the two large yachts as well, the Yakuruna (28.0 x 7.7) and the Calder (21.0 x 8.7); not the trawler Cretacean (24.9 x 9.0), nor the barge
+// and the container ship (the user, 2026-12-24).
 struct Limit { float length, width; };
-inline constexpr Limit kMost[kCount] = {{9.9f, 3.7f}, {16.6f, 5.2f}, {25.8f, 7.7f}};
+inline constexpr Limit kMost[kCount] = {{9.9f, 3.7f}, {16.6f, 5.2f}, {28.2f, 8.8f}};
 constexpr Size of(float length, float width) {
     if (length <= 0) return Size::none;
     for (int s = 0; s < kCount; s++)

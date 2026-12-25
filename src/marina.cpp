@@ -25,7 +25,9 @@
 #include "rows.h"
 #include "sale.h"
 #include "settings.h"
+#include "upgrades.h"
 #include "shop.h"
+#include "signs.h"
 #include "tables.h"
 #include "where.h"
 
@@ -221,18 +223,19 @@ bool start() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&keepRows), &h)) return false;
     // What a save needs goes in here and not on the thread, which can come too late when the PC is busy.
     settings::load(h);
+    upgrades::load(settings::folder().c_str());
     if (parqInstalled()) tables::withParq();
     g_base = host::gameBase();  // known: supported() has looked through the game's code
     if (const char* no = hooks::guard(g_base)) game::logf("the marinas may come too late for a save: %s", no);
     g_keeper = CreateThread(nullptr, 0, keepRows, h, 0, nullptr);
     if (!g_keeper) FreeLibrary(h);
-    if (g_keeper) shop::start(), hoes::start();
+    if (g_keeper) shop::start(), hoes::start(), signs::start(), upgrades::startSharing();
     return g_keeper != nullptr;
 }
 
 void stop() {
     g_stop = true;
-    shop::stop(), hoes::stop();
+    shop::stop(), hoes::stop(), upgrades::stopSharing();
     if (!g_keeper) return;
     WaitForSingleObject(g_keeper, 2000);
     CloseHandle(g_keeper);
@@ -259,11 +262,13 @@ void script() {
     for (;; host::wait(0)) {
         family::keep(), delivery::say();
         const ULONGLONG now = GetTickCount64();
+        if (static ULONGLONG nextUp = 0; now >= nextUp) nextUp = now + 500, upgrades::keep();  // the boat driven gets its upgrades
+        upgrades::share();
         if (loads != hooks::loads()) {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded();
         }
         const calls::Handle ped = calls::player();
         const bool playing = calls::exists(ped) && tables::placesIn();
@@ -273,15 +278,18 @@ void script() {
         if (now < look) continue;
         look = now + 250;
         if (playing) {
+            dock::giveOwner(ped);
             const calls::Vec p = calls::position(ped);
             hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::room(g_base, owned, sizes::Size::small).free > 0});
-            if (p.x != 0 || p.y != 0) at.look(ped, p, owned::whoOf(calls::inventoryOf(ped)), owned);
+            if (p.x != 0 || p.y != 0) signs::frame(p.x, p.y), at.look(ped, p, owned::whoOf(calls::inventoryOf(ped)), owned);
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
         const bool sure = gate.settled();
         int has = 0;
         for (int g = 0; g < kCount; g++) {
+            const bool before = owned[g];
             has += owned[g] = playing && owns(g);
+            if (owned[g] && !before) names::got(g);
             menu::set(g, !sure ? menu::State::unknown : owned[g] ? menu::State::owned : sale::onSale(g, home) ? menu::State::forSale : menu::State::notYet);
         }
         if (!playing) continue;
@@ -290,21 +298,32 @@ void script() {
             else showAgain = now + 30000;
         }
         countBoats();
-        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped)), dock::sendBack(ped, owned), dock::keepFree(ped, owned);
-        fuel::look(g_base, ped, calls::position(ped));
+        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped)), dock::sendBack(ped, owned, shop::boat()), dock::keepFree(ped, owned);
+        fuel::look(g_base, ped, calls::position(ped), !!shop::boat());
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu
                 if (!owned[g]) game::logf("%s given: %s", kAll[g].name, gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");
                 menu::done(g);
             }
         if (sure && has != had) had = has, game::logf("%d of %d marinas owned, home %d reached", has, kCount, home);
+#ifdef VGB_EDITOR  // a test build: every boat for a dollar, wherever the game sells it
+        static bool cheap = false;
+        if (sure && !cheap) {
+            int n = 0;
+            for (const boats::Kind& k : boats::kKinds) n += listing::setPriceOf(k.item, 1);
+            game::logf("test build: %d kinds of boats cost $1, and each marina takes %d boats more", n, marinas::kSpare);
+        }
+        cheap = sure;
+#endif
         static bool priced = false;  // once: what each boat costs and what registering it costs, from the game's price table
         if (sure && !priced) {
             priced = true;
             for (const boats::Kind& k : boats::kKinds) {
                 uint32_t dollars = 0;
+                uint32_t theirs = 0, stolen = 0;
+                listing::sale(k.item, true, theirs), listing::sale(k.item, false, stolen);
                 if (k.keeps && listing::price(k.item, dollars))
-                    game::logf("boat %08X, %.1f m: $%u, registering $%u", k.item, k.length, dollars, sale::boatFee(dollars, static_cast<int>(k.size()), settings::now().registering));
+                    game::logf("boat %08X, %.1f m: $%u, registering $%u, sold for $%u, stolen $%u", k.item, k.length, dollars, sale::boatFee(dollars, static_cast<int>(k.size()), settings::now().registering), theirs, stolen);
             }
         }
         for (int g = 0; g < kCount; g++) {

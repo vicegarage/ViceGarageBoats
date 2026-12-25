@@ -167,12 +167,13 @@ bool setPrice(int marina, uint32_t dollars) {
     return true;
 }
 
-// Where the price of a boat is. Its row has entries of 0x30 bytes {for what, ... +0x10 costs {list, count}}, one of them for buying.
-uint32_t* priceOf(uint32_t item) {
+// Where a price of a boat is. Its row has entries of 0x30 bytes {for what, ... +0x10 costs {list, count}}, one of them for buying. The game's sale
+// prices are a second list of the same kind (read 2026-12-24).
+uint32_t* costOf(uint32_t item, uint32_t rows, uint32_t rowCount, uint32_t what) {
     uint8_t *h = nullptr, *list = nullptr, *entries = nullptr;
     uint16_t n = 0, count = 0;
     const Table& t = g_tables[0];
-    if (!g_base || !copy(&h, g_base + where::rva(t.global), 8) || !h || !copy(&list, h + t.rows, 8) || !copy(&n, h + t.count, 2) || !list) return nullptr;
+    if (!g_base || !copy(&h, g_base + where::rva(t.global), 8) || !h || !copy(&list, h + rows, 8) || !copy(&n, h + rowCount, 2) || !list) return nullptr;
     int lo = 0, hi = n;
     uint32_t key = 0;
     while (lo < hi) {
@@ -187,17 +188,37 @@ uint32_t* priceOf(uint32_t item) {
         uint8_t e[0x20];
         uint32_t cost[2];
         if (!copy(e, entries + i * 0x30, sizeof(e))) return nullptr;
-        if (at<uint32_t>(e) == kBuy && at<uint16_t>(e + 0x18) == 1 && copy(cost, at<void*>(e + 0x10), 8) && cost[0] == kCash) return at<uint32_t*>(e + 0x10) + 1;
+        if (at<uint32_t>(e) == what && at<uint16_t>(e + 0x18) == 1 && copy(cost, at<void*>(e + 0x10), 8) && cost[0] == kCash) return at<uint32_t*>(e + 0x10) + 1;
     }
     return nullptr;
+}
+uint32_t* priceOf(uint32_t item) { return costOf(item, g_tables[0].rows, g_tables[0].count, kBuy); }
+bool sale(uint32_t item, bool registered, uint32_t& dollars) {
+    const uint32_t* p = costOf(item, 0x60, 0x68, registered ? 0xB5A20449 : 0xF6F67907);  // the second: what the Pay 'n' Spray pays for a stolen car
+    return p && copy(&dollars, p, 4) && dollars;
 }
 bool price(uint32_t item, uint32_t& dollars) {
     const uint32_t* p = priceOf(item);
     return p && copy(&dollars, p, 4);
 }
+#ifdef VGB_EDITOR
+struct { uint32_t item, dollars; } g_own[64];
+#endif
 bool setPriceOf(uint32_t item, uint32_t dollars) {
     uint32_t* p = priceOf(item);
+#ifdef VGB_EDITOR
+    if (uint32_t was = 0; p && copy(&was, p, 4) && was != dollars)
+        for (auto& o : g_own)
+            if (!o.item || o.item == item) { o = {item, was}; break; }
+#endif
     return p && copy(p, &dollars, 4);
+}
+bool ownPrice(uint32_t item, uint32_t& dollars) {
+#ifdef VGB_EDITOR
+    for (const auto& o : g_own)
+        if (o.item == item) return dollars = o.dollars, true;
+#endif
+    return price(item, dollars);
 }
 
 int unlocked(int marina) {

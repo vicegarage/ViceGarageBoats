@@ -36,8 +36,16 @@ local SHOWN = 8  -- rows at once
 
 local state: any = nil    -- what the plugin sent
 local menu: any = nil     -- the open screen
-local tab, at, first = 1, { 1, 1 }, { 1, 1 }
+-- The tabs, as the car mod shops have them; then a page under one of them (Respray, Engine ...), which the plugin calls list 5.
+local waited = 0  -- frames the menu has been waiting for the plugin
+local TABS = { "SERVICES", "COSMETICS", "BODYWORK", "PERFORMANCE", "STORED BOATS" }
+local PAGE = 6
+local LIST = { 1, 2, 6, 3, 4, 5 }  -- the plugin's number for each tab's list (Bodywork came later: 6)
+local tab, from, at, first = 1, 1, { 1, 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1, 1 }  -- from: the tab a page was opened on
+local shownPage, hovered = "", ""
+local wasAt = {}  -- a page's name -> the row chosen on it when a page under it opened: back there, it is chosen again
 local page = 1            -- of the card at the lower right: the name, the bars, the facts
+local leafed: number? = nil  -- the card's page from before the Performance tab, which shows the bars
 
 local function send(what: string, more: any?)
     local m: any = more or {}
@@ -68,10 +76,11 @@ local function sign(name: string, x: number, y: number, side: number, c: any): b
     return art(x - side / 2, y - side / 2, side, side, c, { n * 120 / 1024, 128 / 256, (n * 120 + 120) / 1024, 248 / 256 })
 end
 -- A key as the game shows it: a white cap with its name; a button on a pad.
-local PAD = { accept = "btn_a", back = "btn_b", tab_left = "btn_lb", tab_right = "btn_rb", extra = "btn_y" }
+local PAD = { accept = "btn_a", back = "btn_b", tab_left = "btn_lb", tab_right = "btn_rb", extra = "btn_y", up = "btn_dpad_up", across = "btn_dpad_right" }
 local function key(action: string, x: number, y: number, off: boolean?, ring: boolean?)
     local side = u(20)
     if Input.state.device == "pad" then
+        if not PAD[action] then return end
         local w, h = Draw.button_size(PAD[action], side)
         Draw.icon(PAD[action], x + (side - w) / 2, u(y) + (side - h) / 2, w, h, if off then OFF else nil)
         return
@@ -80,7 +89,7 @@ local function key(action: string, x: number, y: number, off: boolean?, ring: bo
         sign("ring", x + side / 2, u(y) + side / 2, u(28), { 150, 150, 154, 1 })
     end
     Draw.round_rect(x, u(y), side, side, u(4), if off then { 130, 130, 136, 1 } else WHITE)
-    local name = Input.name(action)
+    local name = if action == "up" then "↑↓" elseif action == "across" then "←→" else Input.name(action)  -- as the car shops show them
     local cap = if #name > 1 then 5.5 else 10
     words(name, x + side / 2, y + 10 - cap / 2, cap, "bold", INK, "center")
 end
@@ -95,7 +104,7 @@ local LINE, DIM = { 249, 249, 249, 0.3 }, { 74, 74, 84, 0.6 }
 local function tabs()
     key("tab_left", u(22), 52.5)
     local x, y, h, thin = math.floor(u(54)), math.floor(u(51.5)), math.floor(u(22.6)), 1.4
-    local names = { "SERVICES", "STORED BOATS" }
+    local names = TABS
     for i, name in ipairs(names) do
         local size = Draw.cap_size(u(12.5), "condensed")
         local w = math.floor(Draw.measure(name, size, "condensed") + u(20))
@@ -173,7 +182,7 @@ local function list(rows: any)
     local sel = at[tab]
     local n = #rows
     if n == 0 then
-        words("You have no registered boats.", u(33), 120, 12.1, "plain", OFF)
+        words(if tab == PAGE then "Nothing here for this boat." elseif tab == 5 then "You have no registered boats." elseif tab == 3 then "This boat comes one way only." else "", u(33), 120, 12.1, "plain", OFF)
         return
     end
     if sel < first[tab] then first[tab] = sel elseif sel > first[tab] + SHOWN - 1 then first[tab] = sel - SHOWN + 1 end
@@ -196,6 +205,12 @@ local function list(rows: any)
         local size = Draw.cap_size(u(12.1), "plain")
         Draw.text(tostring(r.label), u(33), top + h / 2 - u(6), { size = size, face = "plain", color = c, capline = true, max_width = u(270) })
         if r.icon and r.icon ~= "" then marks(r.icon, u(325), top + h / 2, on, r.off == true) end
+        local rgb = tonumber(r.rgb)
+        if rgb then  -- a paint: a little square of it, left of the mark
+            local x = u(if r.icon and r.icon ~= "" then 290 else 312)
+            Draw.rect(x - u(1), top + h / 2 - u(10), u(22), u(20), if on then INK else { 249, 249, 249, 0.6 })
+            Draw.rect(x, top + h / 2 - u(9), u(20), u(18), { (rgb // 65536) % 256, (rgb // 256) % 256, rgb % 256, 1 })
+        end
     end
     if n > SHOWN then
         local all = u(SHOWN * 41.7)
@@ -206,7 +221,7 @@ local function list(rows: any)
 end
 
 local function detail(r: any)
-    local head, about, status = tostring(r.title or ""), tostring(r.desc or ""), tostring(r.status or "")
+    local head, about, status = tostring(r.title or r.label or ""), tostring(r.desc or ""), tostring(r.status or "")
     local price = tostring(r.price or "")
     local down = if status == "" then 39 else 0  -- without a line of status all of it stands lower
     if price ~= "" then
@@ -229,7 +244,13 @@ local function detail(r: any)
     words(status, u(x), 683.5, 12.1, "plain", { 249, 249, 249, 0.92 })
 end
 
+local function rowsNow(): any
+    local lists = { state.services, state.cosmetics, state.bodywork, state.performance, state.stored, state.sub }
+    return lists[tab] or {}
+end
+
 -- The card of the boat. C leafs through its pages, as in the game's own shop; a page without anything on it is left out.
+local GAIN, LOSS = { 92, 224, 128, 1 }, { 236, 88, 80, 1 }
 local PANEL, GLASS = { 31, 31, 42, 0.97 }, { 52, 50, 50, 0.9 }
 local function pages(): any
     local all = { "name" }
@@ -239,8 +260,20 @@ local function pages(): any
 end
 local function card()
     local all = pages()
+    -- Performance and its pages open with the bars (C still leafs on); elsewhere the card is again as it was.
+    local fast = TABS[if tab == PAGE then from else tab] == "PERFORMANCE"
+    if fast and not leafed then
+        leafed = page
+        page = table.find(all, "bars") or page
+    elseif not fast and leafed then
+        page, leafed = leafed, nil
+    end
     page = math.clamp(page, 1, #all)
     local kind = all[page]
+    -- On an upgrade: the bars, whatever page the card is on, with what they would be with it.
+    local r = if tab == PAGE then rowsNow()[at[tab]] else nil
+    local would = if r and r.w1 then { tonumber(r.w1), tonumber(r.w2) } else nil
+    if would and #(state.bars or {}) > 0 then kind = "bars" end
     local n = if kind == "bars" then #state.bars else #(state.facts or {})
     local top = if kind == "bars" then 661.5 - 31 - n * 40.8 - 9 - 48 elseif kind == "facts" then 661.5 - n * 32 - 7 - 48 else 613.5
     local left, wide = right(980), u(278.5)
@@ -262,15 +295,21 @@ local function card()
             local line = y + 14.5 + (i - 1) * 40.8
             words(string.upper(tostring(b.name)), right(988), line, 11.5, "condensed", WHITE)
             Draw.rect(right(1225.5), u(line - 4), u(23.5), u(20), PANEL)
-            words(string.format("%.1f", v * 10), right(1247), line, 11.5, "condensed", WHITE, "right")
+            local new = if would and would[i] then math.clamp(would[i] / 100, 0, 1) else v
+            local colour = if new > v + 0.001 then GAIN elseif new < v - 0.001 then LOSS else WHITE
+            words(string.format("%.1f", new * 10), right(1247), line, 11.5, "condensed", WHITE, "right")
+            if new ~= v then words(string.format("%s%.1f", if new > v then "+" else "-", math.abs(new - v) * 10), right(1220), line, 11.5, "condensed", colour, "right") end
             Draw.rect(right(988), u(line + 16), u(261), u(7), { 249, 249, 249, 0.35 })
             Draw.rect(right(988), u(line + 16), u(261) * v, u(7), WHITE)
+            if new ~= v then Draw.rect(right(988) + u(261) * math.min(v, new), u(line + 16), u(261) * math.abs(new - v), u(7), colour) end
             Draw.rect(right(988) + u(261) * v - u(1), u(line + 13.5), u(2), u(12), WHITE)
         end
         y += n * 40.8 + 9
         Draw.rect(left, u(y), wide, u(31), PANEL)
         words("RATING", right(988), y + 9.5, 11.5, "condensed", WHITE)
-        words(tostring(math.floor(tonumber(state.rating) or 0)), right(1247), y + 9.5, 11.5, "condensed", WHITE, "right")
+        local rating = tonumber(state.rating) or 0
+        if would then rating = (would[1] + (would[2] or would[1])) / 2 end
+        words(tostring(math.floor(rating)), right(1247), y + 9.5, 11.5, "condensed", WHITE, "right")
     elseif kind == "facts" then
         Draw.rect(left, u(y), wide, u(n * 32 + 7), GLASS)
         for i, f in ipairs(state.facts) do
@@ -282,21 +321,176 @@ local function card()
     end
 end
 
+-- Respray as the car mod shops show it: the price, the colour's name and the paint type over a row of six swatches, the groups as tabs
+-- under it, and the keys for the paint type, buying and going back at the lower right.
+local SWATCHES = 6
+
+-- What a paint type looks like on its swatch: the car mod shops draw the sheen, the brush strokes or the flakes over the colour. Ours are
+-- drawn by tools/make-finish-art.py: cells of 160 in a picture 1024 x 512, six in a row; a finish is a list of {cell, tint}, one drawn over the other.
+-- tint: nil white; "pale", "turned": made from the paint's own colour.
+local FINISH: any = {
+    ["Gloss"] = { { 0 } },
+    ["Smooth Gloss"] = { { 1 } },
+    ["Solid Matte"] = { { 2 } },
+    ["Solid Satin"] = { { 3 } },
+    ["Solid Metallic"] = { { 4 } },
+    ["Premium Metallic"] = { { 5 } },
+    ["Matte Metallic"] = { { 6 } },
+    ["Satin Metallic"] = { { 7 } },
+    ["Pearlescent"] = { { 8, "pale" }, { 1 } },
+    ["Flip"] = { { 9, "turned" }, { 1 } },
+    ["Fine Flake Glitter"] = { { 10 } },
+    ["Medium Flake Glitter"] = { { 11 } },
+    ["Large Flake Glitter"] = { { 12 } },
+    ["Fine Flake Glitter Flip"] = { { 9, "turned" }, { 10 } },
+    ["Medium Flake Glitter Flip"] = { { 9, "turned" }, { 11 } },
+    ["Large Flake Glitter Flip"] = { { 9, "turned" }, { 12 } },
+    ["Brushed Metal"] = { { 13 } },
+    ["Chrome"] = { { 14 } },
+}
+local function tinted(c: any, how: string?): any
+    if how == "pale" then return { 128 + c[1] / 2, 128 + c[2] / 2, 128 + c[3] / 2, 1 } end
+    if how == "turned" then  -- the colour a third of the way round the wheel, light
+        local r, g, b = c[1] * 0.35 + c[3] * 0.65, c[2] * 0.35 + c[1] * 0.65, c[3] * 0.35 + c[2] * 0.65
+        return { 70 + r * 0.72, 70 + g * 0.72, 70 + b * 0.72, 1 }
+    end
+    return WHITE
+end
+local function finish(kind: string, x: number, y: number, side: number, c: any)
+    local p = if MORE then Draw.picture(MORE) else nil
+    local layers = FINISH[kind]
+    if p == nil or layers == nil then
+        Draw.shape("fade_down", x, y, side, side / 2, { 255, 255, 255, 0.12 })
+        return
+    end
+    for _, l in layers do
+        local cx, cy = l[1] % 6 * 170 + 2, l[1] // 6 * 170 + 2
+        Draw.image(p, x, y, side, side, tinted(c, l[2]), { cx / 1024, cy / 512, (cx + 160) / 1024, (cy + 160) / 512 })
+    end
+end
+
+-- The colour groups: slanted tabs that run out in front of the key at the right end, the chosen one always whole in sight.
+local slid = 0
+local function groups()
+    local names, sel = state.groups or {}, (tonumber(state.group) or 0) + 1
+    if #names == 0 then return end
+    local y, h, thin, x0, x1 = u(640), u(22), 1.4, u(54), u(470)
+    local size = Draw.cap_size(u(11), "condensed")
+    local at0, wide = {}, {}
+    local x = 0
+    for i, g in ipairs(names) do
+        at0[i], wide[i] = x, math.floor(Draw.measure(string.upper(tostring(g)), size, "condensed") + u(17))
+        x += wide[i] + u(SLANT + 1)
+    end
+    if at0[sel] - slid < 0 then slid = at0[sel] end
+    if at0[sel] + wide[sel] + u(SLANT + 22) - slid > x1 - x0 and sel < #names then slid = at0[sel] + wide[sel] + u(SLANT + 22) - (x1 - x0) end
+    slid = math.clamp(slid, 0, math.max(0, x - (x1 - x0)))
+    key("tab_left", u(22), 641.5)
+    Draw.clip({ x0, y - u(2), x1 - x0, h + u(4) })
+    for i, g in ipairs(names) do
+        local left, w, on = x0 + at0[i] - slid, wide[i], i == sel
+        if left < x1 and left + w > x0 then
+            if left + w > x1 - u(16) then Draw.fade_x(x0 - u(60), x1, u(30)) end
+            local c = if on then WHITE else DIM
+            wedge(1, left, y, h, c)
+            Draw.rect(left + u(SLANT), y, w - u(SLANT), h, c)
+            wedge(0, left + w, y, h, c)
+            if not on then
+                Draw.rect(left + u(SLANT), y, w, thin, LINE)
+                Draw.rect(left, y + h - thin, w, thin, LINE)
+                wedge(2, left, y, h, LINE)
+                wedge(2, left + w, y, h, LINE)
+            end
+            words(string.upper(tostring(g)), left + u(10), 645.5, 11, "condensed", if on then INK else WHITE)
+            Draw.fade_x()
+        end
+    end
+    Draw.clip(nil)
+    key("tab_right", u(478), 641.5)
+end
+
+local function swatches(rows: any)
+    local n = #rows
+    local sel = at[PAGE]
+    local r = rows[sel]
+    if r then
+        if tostring(r.price or "") ~= "" then
+            sign("bank", u(35), u(460), u(26.5), LILAC)
+            sum(tostring(r.price), u(54.5), 449.5, 20.4, if r.short then { 108, 108, 108, 1 } else WHITE)
+        end
+        words(string.upper(tostring(r.label or "")), u(22), 485, 15, "condensed", WHITE)
+    end
+    local types = tonumber(state.types) or 0
+    if types > 0 then
+        key("up", u(22), 512, false)
+        words(string.upper(tostring(state.type or "")), u(48), 516, 12.5, "condensed", WHITE)
+    end
+    if sel < first[PAGE] then first[PAGE] = sel elseif sel > first[PAGE] + SWATCHES - 1 then first[PAGE] = sel - SWATCHES + 1 end
+    first[PAGE] = math.clamp(first[PAGE], 1, math.max(1, n - SWATCHES + 1))
+    for i = first[PAGE], math.min(n, first[PAGE] + SWATCHES - 1) do
+        local x = u(22 + (i - first[PAGE]) * 80)
+        local row = rows[i]
+        local rgb = tonumber(row.rgb)
+        local c = if rgb then { (rgb // 65536) % 256, (rgb // 256) % 256, rgb % 256, 1 } else { 120, 120, 128, 1 }
+        if i == sel then Draw.rect(x - u(2), u(539), u(80), u(80), WHITE) else Draw.rect(x - u(1), u(540), u(78), u(78), { 249, 249, 249, 0.35 }) end
+        Draw.rect(x, u(541), u(76), u(76), c)
+        if rgb then finish(if types > 0 then tostring(state.type) else "Gloss", x, u(541), u(76), c) else words("NONE", x + u(38), 575, 10, "condensed", WHITE, "center") end
+        if i == sel and types > 1 then  -- up and down change the paint type
+            local p = if MORE then Draw.picture(MORE) else nil
+            if p then Draw.image(p, x + u(5), u(592), u(20), u(20), WHITE, { 512 / 1024, 342 / 512, 672 / 1024, 502 / 512 }) end
+        end
+        if row.sign == "check" then marks("check", x + u(62), u(555), false, false) end
+    end
+    if first[PAGE] + SWATCHES - 1 < n then words(">", u(503), 572, 12, "condensed", WHITE) end
+    if first[PAGE] > 1 then words("<", u(10), 572, 12, "condensed", WHITE) end
+    words(tostring(sel) .. "  /  " .. tostring(n), u(494), 523, 11, "condensed", { 249, 249, 249, 0.75 }, "right")
+    Draw.rect(u(22), u(627), u(476), u(3), { 249, 249, 249, 0.2 })
+    if n > SWATCHES then Draw.rect(u(22) + u(476) * (first[PAGE] - 1) / n, u(627), u(476) * SWATCHES / n, u(3), { 249, 249, 249, 0.45 }) end  -- the part of them in sight
+    groups()
+    if r then
+        if r.sign == "check" then marks("check", u(32), u(690), false, false) end
+        words(tostring(r.status or ""), u(if r.sign == "check" then 49 else 22), 683.5, 12.1, "plain", { 249, 249, 249, 0.92 })
+    end
+end
+
+-- A part's or an upgrade's page as the car mod shops show it: one choice at a time, its price and name, which of how many it is.
+local function stepper(rows: any)
+    local n = #rows
+    local sel = at[PAGE]
+    local r = rows[sel]
+    if not r then return end
+    local y = 618
+    if tostring(r.desc or "") ~= "" then
+        words(tostring(r.desc), u(22), 621, 12.1, "plain", { 249, 249, 249, 0.92 })
+        y = 595
+    end
+    if tostring(r.price or "") ~= "" then
+        sign("bank", u(35), u(y - 30), u(26.5), LILAC)
+        sum(tostring(r.price), u(54.5), y - 40.5, 20.4, if r.short then { 108, 108, 108, 1 } else WHITE)
+    end
+    words(string.upper(tostring(r.label or "")), u(22), y - 5, 15, "condensed", WHITE)
+    key("across", u(22), 644)
+    words(tostring(sel) .. "  /  " .. tostring(n), u(53), 648, 12.5, "plain", { 249, 249, 249, 0.75 })
+    Draw.rect(u(22), u(669), u(440), u(1), { 249, 249, 249, 0.25 })
+    if r.sign == "check" then marks("check", u(32), u(690), false, false) end
+    words(tostring(r.status or ""), u(if r.sign == "check" then 49 else 22), 683.5, 12.1, "plain", { 249, 249, 249, 0.92 })
+end
+
 local function corner(r: any)
     card()
     local x = right(1238)
     key("back", right(1234), 681.5, false, true)
     x = right(1226)
-    x -= words("EXIT", x, 685.5, 12.5, "condensed", WHITE, "right")
+    x -= words(if tab == PAGE then "BACK" else "EXIT", x, 685.5, 12.5, "condensed", WHITE, "right")
     local act = r and tostring(r.act or "") or ""
     if act ~= "" then
         key("accept", x - u(29), 681.5, r.off)
-        words(act, x - u(37.5), 685.5, 12.5, "condensed", if r.off then OFF else WHITE, "right")
+        x -= u(37.5) + words(act, x - u(37.5), 685.5, 12.5, "condensed", if r.off then OFF else WHITE, "right")
     end
-end
-
-local function rowsNow(): any
-    return (if tab == 1 then state.services else state.stored) or {}
+    if tab == PAGE and state.swatch and (tonumber(state.types) or 0) > 1 then  -- the paint type, as the car mod shops show it
+        key("up", x - u(29), 681.5)
+        words(string.format("PAINT TYPE (%d/%d)", (tonumber(state.typeAt) or 0) + 1, tonumber(state.types) or 1), x - u(37.5), 685.5, 12.5, "condensed", WHITE, "right")
+    end
 end
 
 local screen = {}
@@ -305,15 +499,39 @@ function screen.update(_self: any, _dt: number): boolean
     local rows = rowsNow()
     local n = #rows
     at[tab] = math.clamp(at[tab], 1, math.max(1, n))
-    if state.busy then return true end
-    if Input.pressed("up") and n > 0 then at[tab] = (at[tab] - 2) % n + 1 end
-    if Input.pressed("down") and n > 0 then at[tab] = at[tab] % n + 1 end
-    if Input.pressed("tab_left") or Input.pressed("tab_right") then tab = 3 - tab end
+    if state.busy then  -- the plugin is at work; should its answer get lost, the keys come back after about 4 seconds
+        waited += 1
+        if waited < 240 then return true end
+    end
+    if state.ask then  -- as the game's own shops ask
+        if Input.pressed("accept") then send("row", { list = 1, id = "yes" }) elseif Input.pressed("back") then send("back") end
+        return true
+    end
+    local swatch = tab == PAGE and state.swatch == true
+    local across = swatch or (tab == PAGE and state.step == true)
+    local before, after = (if across then "left" else "up"), (if across then "right" else "down")
+    if Input.pressed(before) and n > 0 then at[tab] = (at[tab] - 2) % n + 1 end
+    if Input.pressed(after) and n > 0 then at[tab] = at[tab] % n + 1 end
+    if swatch then  -- the groups with Tab and Q, the paint type with up and down: the plugin sends their colours and prices
+        local groups, types = #(state.groups or {}), tonumber(state.types) or 1
+        local g, t = tonumber(state.group) or 0, tonumber(state.typeAt) or 0
+        if Input.pressed("tab_left") and groups > 0 then send("group", { id = tostring((g - 1) % groups) }) at[PAGE] = 1 end
+        if Input.pressed("tab_right") and groups > 0 then send("group", { id = tostring((g + 1) % groups) }) at[PAGE] = 1 end
+        if Input.pressed("up") and types > 1 then send("type", { id = tostring((t - 1) % types) }) end
+        if Input.pressed("down") and types > 1 then send("type", { id = tostring((t + 1) % types) }) end
+    elseif tab ~= PAGE then
+        if Input.pressed("tab_left") then tab = (tab - 2) % #TABS + 1 end
+        if Input.pressed("tab_right") then tab = tab % #TABS + 1 end
+    end
     if Input.pressed("extra") then page = page % #pages() + 1 end
-    if Input.pressed("back") then send("exit") return true end
+    if Input.pressed("back") then send(if tab == PAGE then "back" else "exit") return true end
     local r = rowsNow()[at[tab]]
+    if tab == PAGE and r and tostring(r.id) ~= hovered then  -- the plugin shows it on the boat
+        hovered = tostring(r.id)
+        send("hover", { id = r.id })
+    end
     if Input.pressed("accept") and r and not r.off and tostring(r.act or "") ~= "" then
-        send("row", { list = tab, id = r.id })
+        send("row", { list = LIST[tab], id = r.id })
     end
     return true
 end
@@ -323,13 +541,32 @@ function screen.draw(_self: any, _top: boolean)
     local r = rows[at[tab]]
     Draw.rect(0, 0, u(120), Draw.height(), alpha(NIGHT, 0.96))
     Draw.shape("fade_right", u(120), 0, u(330), Draw.height(), alpha(NIGHT, 0.96))
-    words(string.upper(tostring(state.title)), u(22), 22.5, 17, "condensed", WHITE)
-    tabs()
-    list(rows)
+    if tab == PAGE then  -- as the game's own: where it is, small, over the page's name
+        words((TABS[from] or "") .. " /" .. (if tostring(state.under or "") ~= "" then " " .. string.upper(tostring(state.under)) .. " /" else ""), u(22), 22.5, 12.5, "condensed", OFF)
+        words(string.upper(tostring(state.page)), u(22), 38, 17, "condensed", WHITE)
+    else
+        words(string.upper(tostring(state.title)), u(22), 22.5, 17, "condensed", WHITE)
+        tabs()
+    end
+    local swatch = tab == PAGE and state.swatch == true
+    local step = tab == PAGE and state.step == true
+    if not swatch and not step then list(rows) end
     -- dark towards the bottom, as it is in the game's own dim halls (a picture of ours can't: it is see-through or not, nothing between)
     Draw.shape("fade_down", 0, u(500), right(1280), Draw.height() - u(500), { 12, 11, 14, 0.94 }, 180)
-    if r then detail(r) end
+    if swatch then swatches(rows) elseif step then stepper(rows) elseif r then detail(r) end
     money(r)
+    if state.ask then
+        Draw.rect(0, 0, right(1280), Draw.height(), { 12, 11, 14, 0.6 })
+        local mid = right(1280) / 2
+        Draw.rect(mid - u(190), u(290), u(380), u(130), alpha(NIGHT, 0.98))
+        words(tostring(state.ask), mid, 315, 17, "condensed", WHITE, "center")
+        words("This can't be undone.", mid, 347, 12.1, "plain", { 249, 249, 249, 0.92 }, "center")
+        key("accept", mid - u(75), 382)
+        words("YES", mid - u(48), 386, 12.5, "condensed", WHITE)
+        key("back", mid + u(25), 382, false, true)
+        words("NO", mid + u(56), 386, 12.5, "condensed", WHITE)
+        return
+    end
     corner(r)
 end
 
@@ -338,15 +575,43 @@ local function close()
         UI.unfocus(menu)
         menu = nil
     end
-    state = nil
+    state, shownPage, hovered = nil, "", ""
 end
 
+-- A page of choices opens on the one the boat has, as the car mod shops' do.
+local function applied(rows: any): number
+    for i, r in ipairs(rows or {}) do
+        if r.sign == "check" then return i end
+    end
+    return 1
+end
 ev.on("vicegarage.boatshop.state", function(p: any)
     if type(p) ~= "table" or (tonumber(p.v) or 0) ~= V then return end
     if p.open ~= true then return close() end
+    waited = 0
+    if type(p.all) == "table" and type(p.sub) == "table" then  -- what most rows of the page have, sent once
+        for _, r in p.sub do
+            for k, v in p.all do
+                if r[k] == nil then r[k] = v end
+            end
+        end
+    end
     state = p
+    local now = tostring(p.page or "")
+    if now ~= shownPage then  -- a page opened (from the top) or closed (back to Services)
+        if shownPage ~= "" then wasAt[shownPage] = at[PAGE] end
+        shownPage, hovered = now, ""
+        if now ~= "" then
+            if tab ~= PAGE then from = tab end
+            tab, at[PAGE], first[PAGE] = PAGE, (if p.swatch or p.step then applied(p.sub) else wasAt[now] or 1), 1
+            slid = 0
+        else
+            tab = from
+        end
+    end
     if not menu then
-        tab, at, first, page = 1, { 1, 1 }, { 1, 1 }, 1
+        tab, from, at, first, page = (if now ~= "" then PAGE else 1), 1, { 1, 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1, 1 }, 1
+        leafed = nil
         menu = screen
         UI.focus(menu)
     end

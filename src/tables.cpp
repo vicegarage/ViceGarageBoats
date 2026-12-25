@@ -134,10 +134,10 @@ constexpr int kMostSlots = 512;
 // Parq (vise-parq) adds car slots to the same list. It takes one with 20 or more for done, replaces a shorter one of items, and refuses one of
 // prices with 5 to 19: the game's 2 and the berths would be 17, and the cars in its garages lost. So its 20 go in with the berths.
 bool g_parq = false;
-constexpr int kMostNames = kBerths + marinas::kCarSlots;
+constexpr int kMostNames = marinas::kSlots + marinas::kCarSlots;
 int slotNames(uint32_t* out) {
     int n = 0;
-    for (int b = 0; b < kBerths; b++) out[n++] = marinas::berthName(b);
+    for (int b = 0; b < marinas::kSlots; b++) out[n++] = marinas::berthName(b);
     for (int c = 0; g_parq && c < marinas::kCarSlots; c++) out[n++] = marinas::carSlotName(c);
     return n;
 }
@@ -183,7 +183,7 @@ bool berthPrices(uint8_t* row) {
 // What a boat fits in: the berths of its size and of the bigger ones. And for the moment it is handed out, the slot new vehicles arrive in as well.
 constexpr int kInUse = sizeof(owned::kInUseSlots) / sizeof(owned::kInUseSlots[0]);
 constexpr int kKinds = sizes::kCount + 1;  // of sizes: too big for any berth as well
-struct Fits { uint32_t slots[kKinds][kBerths + kInUse]; int count[kKinds]; };
+struct Fits { uint32_t slots[kKinds][marinas::kSlots + kInUse]; int count[kKinds]; };
 Fits* g_fits;
 uint8_t* g_layouts[boats::kCount];
 void fitIn(int kind) {
@@ -197,6 +197,7 @@ bool boatSlots(uint8_t* rows, int n) {
         for (int s = 0; s < kKinds; s++) {
             int& c = f->count[s] = 0;
             for (int b = sizes::kFirst[s]; b < kBerths; b++) f->slots[s][c++] = marinas::berthName(b);
+            for (int b = kBerths; b < marinas::kSlots && s < sizes::kCount; b++) f->slots[s][c++] = marinas::berthName(b);
             for (const uint32_t u : owned::kInUseSlots) f->slots[s][c++] = u;  // not in a garage: hooks.cpp sees to that
             std::sort(f->slots[s], f->slots[s] + c);
         }
@@ -251,12 +252,11 @@ bool add(int i, When when = When::settled) {
     }
     int m = n[0];
     for (const Marina& marina : kAll) {
-        const int index = static_cast<int>(&marina - kAll);
         const rules::Place q = rules::find(a, m, t.stride, t.like, marina.*t.ours);
         if (q.present) continue;
         memcpy(row, like, t.stride);
         rekey(row, t.stride, marina);
-        if (t.inPlace) at<uint32_t>(row + 0x38) = at<uint32_t>(row + 0x3C) = marinas::berthsKey(index);  // shown as the place's part of the map
+        if (t.inPlace) at<uint32_t>(row + 0x38) = at<uint32_t>(row + 0x3C) = marina.region;  // its part of the map
         if (t.inPlace && !pointsOf(row, marina)) return release(a), not_("its garage is not as expected");
         rules::insert(a, m++, t.stride, q.at, row);
     }

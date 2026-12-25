@@ -13,6 +13,8 @@ constexpr int kVersion = 1;
 struct Row {
     char id[24] = "", label[64] = "", icon[8] = "", title[32] = "", desc[96] = "", price[20] = "", status[80] = "", sign[8] = "", act[8] = "";
     bool off = false, gain = false, lacking = false;  // lacking: not enough money
+    int would[2] = {-1, -1};  // an upgrade: what the first bars of the card would be with it; -1: nothing to say
+    int rgb = -1;  // a paint: its colour 0xRRGGBB for the swatch; -1 none
 };
 struct Bar { char name[24] = ""; int value = 0; };                 // value: tenths, 0 to 100
 struct Fact { char name[24] = "", text[32] = ""; };
@@ -22,8 +24,22 @@ struct State {
     Bar bar[5];
     Fact fact[6];
     bool busy = false;
-    int services = 0, stored = 0;
-    Row service[4], boat[64];
+    // The tabs, as the car mod shops have them: Services, Cosmetics, Performance, and the boats.
+    int services = 0, cosmetics = 0, performances = 0, stored = 0, bodyworks = 0;  // bodywork: the boat's parts, a tab as in the car mod shops
+    Row service[6], cosmetic[16], performance[8], boat[64], bodywork[48];
+    char ask[48] = "";    // a question over the menu, to be answered with yes or no
+    char under[32] = "";  // the page the open one was opened from, if any: its name
+    char page[32] = "";  // a page is open (Respray, Engine ...): its rows are sub, and the boats are not sent
+    int subs = 0;
+    Row sub[64];
+    // Respray, drawn as the car mod shops draw it: a row of swatches (sub: the colours of one group), the groups as tabs under it, and
+    // the paint type over it, changed with up and down.
+    bool swatch = false;
+    bool step = false;  // a page of one choice at a time, left and right, as the car mod shops' part and upgrade pages
+    int groups = 0, groupAt = 0;
+    char group[16][16] = {};
+    char type[32] = "";
+    int typeAt = 0, types = 0;
 };
 
 struct Out {
@@ -55,13 +71,39 @@ struct Out {
         raw(",\""), raw(name), raw("\":"), raw(b);
     }
 };
-inline void rows(Out& o, const char* name, const Row* r, int n) {
+// common: on a page of swatches most rows have the same price, status and flags. Those are written once, as "all", and a row carries
+// them only where it differs (a page of 52 paints the player can't pay for was dropped as too big, and the menu stood still, 2026-12-22).
+inline void rows(Out& o, const char* name, const Row* r, int n, bool common = false) {
+    const Row* c = nullptr;
+    if (common && n >= 3) {
+        const auto same = [](const Row& a, const Row& b) { return !strcmp(a.price, b.price) && !strcmp(a.status, b.status) && !strcmp(a.act, b.act) && a.off == b.off && a.lacking == b.lacking; };
+        c = same(r[0], r[1]) || same(r[0], r[2]) ? &r[0] : &r[1];
+        o.raw(",\"all\":{\"price\":"), o.str(c->price), o.field("status", c->status), o.field("act", c->act), o.flag("off", c->off), o.flag("short", c->lacking), o.raw("}");
+    }
     o.raw(",\""), o.raw(name), o.raw("\":[");
     for (int i = 0; i < n; i++) {
-        o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(r[i].id);
-        o.field("label", r[i].label), o.field("icon", r[i].icon), o.field("title", r[i].title), o.field("desc", r[i].desc), o.field("price", r[i].price);
-        o.field("status", r[i].status), o.field("sign", r[i].sign), o.field("act", r[i].act);
-        o.flag("off", r[i].off), o.flag("gain", r[i].gain), o.flag("short", r[i].lacking), o.raw("}");
+        // Only what a row has: VISE drops a message that is too big for Luau (a page of 52 paints was, 2026-12-21). The menu takes a
+        // missing text as empty, a missing flag as false, and a missing title as the label.
+        const Row& w = r[i];
+        o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(w.id);
+        const auto text = [&o](const char* name, const char* v) { if (*v) o.field(name, v); };
+        text("label", w.label), text("icon", w.icon), text("desc", w.desc), text("sign", w.sign);
+        if (c) {
+            if (strcmp(w.price, c->price)) o.field("price", w.price);
+            if (strcmp(w.status, c->status)) o.field("status", w.status);
+            if (strcmp(w.act, c->act)) o.field("act", w.act);
+            if (w.off != c->off) o.flag("off", w.off);
+            if (w.lacking != c->lacking) o.flag("short", w.lacking);
+        } else {
+            text("price", w.price), text("status", w.status), text("act", w.act);
+            if (w.off) o.flag("off", true);
+            if (w.lacking) o.flag("short", true);
+        }
+        if (strcmp(w.title, w.label)) text("title", w.title);
+        if (w.gain) o.flag("gain", true);
+        if (w.rgb >= 0) o.num("rgb", w.rgb);
+        if (w.would[0] >= 0) o.num("w1", w.would[0]), o.num("w2", w.would[1]);
+        o.raw("}");
     }
     o.raw("]");
 }
@@ -74,7 +116,18 @@ inline size_t stateJson(const State& s, char* to, size_t cap) {
     o.raw("],\"facts\":[");
     for (int i = 0; i < s.facts; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(s.fact[i].name), o.field("text", s.fact[i].text), o.raw("}");
     o.raw("]");
-    rows(o, "services", s.service, s.services), rows(o, "stored", s.boat, s.stored), o.raw("}");
+    o.field("page", s.page);
+    if (s.under[0]) o.field("under", s.under);
+    if (s.ask[0]) o.field("ask", s.ask);
+    if (s.step) o.flag("step", true);
+    if (s.swatch) {
+        o.flag("swatch", true), o.raw(",\"groups\":[");
+        for (int i = 0; i < s.groups; i++) o.raw(i ? "," : ""), o.str(s.group[i]);
+        o.raw("]"), o.num("group", s.groupAt);
+        if (s.types) o.field("type", s.type), o.num("typeAt", s.typeAt), o.num("types", s.types);
+    }
+    rows(o, "services", s.service, s.services), rows(o, "cosmetics", s.cosmetic, s.cosmetics), rows(o, "performance", s.performance, s.performances);
+    rows(o, "bodywork", s.bodywork, s.page[0] ? 0 : s.bodyworks), rows(o, "stored", s.boat, s.page[0] ? 0 : s.stored), rows(o, "sub", s.sub, s.page[0] ? s.subs : 0, s.swatch), o.raw("}");
     return o.ok ? o.n : 0;
 }
 
@@ -91,7 +144,8 @@ inline void dollars(char* to, size_t cap, uint64_t v, const char* front = "") {
     snprintf(to, cap, "%s%s", front, g);
 }
 
-enum class What { none, here, exit, row };
+// back: from a page to its tab; hover: the row chosen on a page (to show it); group, type: another group or paint type on Respray (id: which)
+enum class What { none, here, exit, row, back, hover, group, type };
 struct Do {
     What what = What::none;
     int list = 0;
@@ -121,6 +175,10 @@ inline Do readDo(const char* json) {
     if (!value(json, "v", v, sizeof(v)) || atoi(v) != kVersion || !value(json, "what", w, sizeof(w))) return d;
     if (!strcmp(w, "here")) d.what = What::here;
     else if (!strcmp(w, "exit")) d.what = What::exit;
+    else if (!strcmp(w, "back")) d.what = What::back;
+    else if (!strcmp(w, "hover") && value(json, "id", d.id, sizeof(d.id))) d.what = What::hover;
+    else if (!strcmp(w, "group") && value(json, "id", d.id, sizeof(d.id))) d.what = What::group;
+    else if (!strcmp(w, "type") && value(json, "id", d.id, sizeof(d.id))) d.what = What::type;
     else if (!strcmp(w, "row") && value(json, "list", l, sizeof(l)) && value(json, "id", d.id, sizeof(d.id))) d.what = What::row, d.list = atoi(l);
     return d;
 }

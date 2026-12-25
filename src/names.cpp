@@ -36,9 +36,9 @@ bool isPlain(const Text* t) {
 }
 using Find = Text* (*)(uint32_t tables, void* list, uint32_t key);
 Find o_find;
-// The texts in add()'s memory: the marinas' names, their lines with the berths, the boat shops' names, what the map says about the shops.
-constexpr int kShopText = 2 * marinas::kCount, kAboutText = kShopText + shops::kCount, kGroupText = kAboutText + 1;
-static_assert((kGroupText + 1) * sizeof(Text) <= 0x400 && 0xB00 + sizeof(shops::kGroupName) <= 0xC00 && 0x800 + marinas::kCount * 96 <= 0xA00 && 0xA00 + shops::kCount * 64 <= 0xC00 &&
+// The texts in add()'s memory: the marinas' names, the boat shops' names, what the map says about the shops.
+constexpr int kShopText = marinas::kCount, kAboutText = kShopText + shops::kCount, kGroupText = kAboutText + 1;
+static_assert((kGroupText + 1) * sizeof(Text) <= 0x400 && 0xB00 + sizeof(shops::kGroupName) <= 0xC00 && 0xA00 + shops::kCount * 64 <= 0xC00 &&
                   sizeof(shops::kAbout) <= 0x400, "the texts overlap in add()'s memory");
 // The game's words about a garage on the map, and ours for a marina. Ours have ids of their own, from kBerthWord on: the map makes a card's
 // texts from their ids, so the one it asks for is changed there.
@@ -71,22 +71,73 @@ Text* hkFind(uint32_t tables, void* list, uint32_t key) {
         return ours(g_berths[i]);
     int marina = t ? -1 : marinas::byPlace(key);
     if (marina < 0 && !t)
-        if (const int b = marinas::byBerthsKey(key); b >= 0) marina = marinas::kCount + b;  // the line with the berths
-        else if (const int s = shops::byPlace(key); s >= 0) marina = kShopText + s;          // a boat shop's name
+        if (const int s = shops::byPlace(key); s >= 0) marina = kShopText + s;                // a boat shop's name
         else if (key == shops::kAboutKey) marina = kAboutText;                                // what the map says about them
         else if (key == shops::kGroup) marina = kGroupText;                                   // their group's name on the map: its id
     return marina < 0 ? t : ours(g_ours[marina]);
 }
 
+// The realty app says "0 Parking Spots" of a marina: what it has are berths (the user, 2026-12-22). The app keeps a record of each property, and
+// tells its screen when its list has changed. Each record holds that line as a text of its own, which the game has made from its words and the number,
+// in a buffer of 4 KB that no other record uses. So a marina's gets our words before the screen hears of it.
+// A text without a number is the game's own words, used all over ("1 Parking Spot"): never written to.
+struct Made { void* const* functions; uint32_t users; char* words; uint32_t* numbers; uint64_t tables; uint64_t key; };  // a text of the game's
+struct Holder { void* functions[3]; Made* text; };  // what a script's field points to
+constexpr uint32_t kSpots = 0x90E8B98A;  // "~1~ Parking Spots"
+constexpr uint32_t kPlace = 0x18, kLine = 0x28, kMostRecords = 64;  // in a record
+static_assert(sizeof(Made) == 0x30 && sizeof(Holder) == 0x20);
+void (*o_listTold)(uint8_t** list);
+
+template <class T> bool get(T& to, const void* from) { return reinterpret_cast<uintptr_t>(from) > 0xFFFF && rows::copy(&to, from, sizeof(T)); }
+void sayBerths(uint8_t** field) {
+    uint8_t *list = nullptr, *all = nullptr, *entry = nullptr, *record = nullptr;
+    uint32_t n = 0, place = 0;
+    if (!get(list, field) || !get(all, list + 8) || !get(n, all + 0x18) || n > kMostRecords) return;
+    for (uint32_t i = 0; i < n; i++) {
+        if (!get(entry, all + 0x28 + 8 * i) || !get(record, entry + 8) || !get(place, record + kPlace)) return;  // some other app's list
+        const int marina = marinas::byPlace(place);
+        uint8_t* line = nullptr;
+        Holder holder;
+        Made text;
+        uint32_t number = 1;
+        if (marina < 0 || !get(line, record + kLine) || !get(holder, line) || !get(text, holder.text)) continue;
+        if (text.key != kSpots || text.users != 1 || !get(number, reinterpret_cast<uint8_t*>(text.numbers) + 8) || number) continue;
+        char words[64] = {};
+        marinas::berthsText(marinas::kAll[marina], words, sizeof(words));
+        if (reinterpret_cast<uintptr_t>(text.words) > 0xFFFF) rows::copy(text.words, words, strlen(words) + 1);
+    }
+}
+void hkListTold(uint8_t** list) {
+    sayBerths(list);
+    o_listTold(list);
+}
+
+// The car delivery app tells how many parking spots a bought property adds, when the phone is put away: "+0 Parking spots" for a marina. It says the berths.
+// That text, too, is made from its words and the number, in a buffer of its own.
+constexpr uint32_t kAdded = 0x93170F9C;  // "+~1~ Parking spots"
+std::atomic<int> g_got{-1};
 using MakeText = void* (*)(uint8_t** field, uint32_t, uint32_t key, void* numbers, void* more);
 MakeText o_makeText;
 void* hkMakeText(uint8_t** field, uint32_t a, uint32_t key, void* numbers, void* more) {
-    for (int i = 0; i < kBerthTexts; i++)
+    for (int i = 0; i < kBerthTexts; i++)  // a marina's card on the map
         if (key == kBerthWords[i].key && marinas::byPlace(icons::card()) >= 0) key = kBerthWord + i;
-    return o_makeText(field, a, key, numbers, more);
+    void* r = o_makeText(field, a, key, numbers, more);
+    const int marina = key == kAdded ? g_got.load() : -1;
+    uint8_t* line = nullptr;
+    Holder holder;
+    Made text;
+    uint32_t number = 1;
+    if (marina < 0 || !get(line, field) || !get(holder, line) || !get(text, holder.text)) return r;
+    if (text.key != kAdded || text.users != 1 || !get(number, reinterpret_cast<uint8_t*>(text.numbers) + 8) || number) return r;
+    char words[64] = "+";
+    marinas::berthsText(marinas::kAll[marina], words + 1, sizeof(words) - 1);
+    if (reinterpret_cast<uintptr_t>(text.words) > 0xFFFF) rows::copy(text.words, words, strlen(words) + 1);
+    return r;
 }
 
 }  // namespace
+
+void got(int marina) { g_got = marina; }
 
 const char* add() {
     uint8_t* m = memory(0x1000);
@@ -100,16 +151,6 @@ const char* add() {
         char* words = reinterpret_cast<char*>(m + 0x400 + i * 64);
         strcpy_s(words, 64, marinas::kAll[i].name);
         g_ours[i].words = words;
-        char* line = reinterpret_cast<char*>(m + 0x800 + i * 96);  // "Bayside - 4 small and 1 medium berth"
-        const char* const sizeName[] = {"small", "medium", "big"};
-        int kinds = 0, said = 0, last = 0;
-        for (int z = 0; z < 3; z++) kinds += marinas::countOf(marinas::kAll[i], static_cast<sizes::Size>(z)) > 0;
-        int n = snprintf(line, 96, "%s - ", marinas::kRegionWords[i]);
-        for (int z = 0; z < 3; z++)
-            if (const int c = marinas::countOf(marinas::kAll[i], static_cast<sizes::Size>(z)))
-                n += snprintf(line + n, 96 - n, "%s%d %s", !said ? "" : said + 1 == kinds ? " and " : ", ", c, sizeName[z]), said++, last = c;
-        snprintf(line + n, 96 - n, last == 1 ? " berth" : " berths");
-        g_ours[marinas::kCount + i].words = line;
     }
     for (int i = 0; i < shops::kCount; i++) {
         char* words = reinterpret_cast<char*>(m + 0xA00 + i * 64);
@@ -122,8 +163,9 @@ const char* add() {
     char* group = reinterpret_cast<char*>(m + 0xB00);
     strcpy_s(group, 0x100, shops::kGroupName);
     g_ours[kGroupText].words = group;
+    if (const char* why = over::hook(where::rva(where::kListTold), &hkListTold, &o_listTold)) game::logf("the realty app says parking spots of the marinas: %s", why);
     if (const char* why = over::hook(where::rva(where::kFindText), &hkFind, &o_find)) return why;
-    if (const char* why = over::hook(where::rva(where::kMakeText), &hkMakeText, &o_makeText)) game::logf("the map says parking spots of the marinas: %s", why);
+    if (const char* why = over::hook(where::rva(where::kMakeText), &hkMakeText, &o_makeText)) game::logf("the map and the car delivery app say parking spots of the marinas: %s", why);
     return nullptr;
 }
 

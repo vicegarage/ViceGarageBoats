@@ -1,6 +1,7 @@
 // The marinas: their ids, prices and berths. The ids are in people's saves: never change them.
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <initializer_list>
 
 #include "sizes.h"
@@ -29,6 +30,12 @@ struct Marina {
 };
 
 constexpr int kBerths = sizes::kFirst[sizes::kCount];  // the most one can have: the game's lists of spots have room for 15
+#ifdef VGB_EDITOR  // a test build: each marina takes this many boats more, of any size, for which there is no place at the pier
+constexpr int kSpare = 50;
+#else
+constexpr int kSpare = 0;
+#endif
+constexpr int kSlots = kBerths + kSpare;  // the spare ones' slots come after the berths'
 constexpr float kWaterline = 0.3f;
 // The slot of a berth. No slot of the game's or of ViceGarage's has such a number, so nothing but a boat fits in one.
 constexpr uint32_t berthName(int i) {
@@ -99,6 +106,12 @@ constexpr int slotOf(const Marina& m, int berth) {
     for (int i = 0; i < berth; i++) n += m.berths[i].size == m.berths[berth].size;
     return n;
 }
+// Whether that is the slot of a spare one.
+constexpr bool isSpare(uint32_t slot) {
+    for (int i = kBerths; i < kSlots; i++)
+        if (berthName(i) == slot) return true;
+    return false;
+}
 constexpr bool roomForAll() {
     for (const Marina& m : kAll)
         for (const Size s : {Size::small, Size::medium, Size::big})
@@ -113,18 +126,16 @@ constexpr int byItem(uint32_t item) {
         if (kAll[i].item == item) return i;
     return -1;
 }
-// The line under a marina's name in the realty app: its part of the map and its berths ("Bayside - 4 small and 1 medium berth"), a text of
-// ours, as the game's line for spots says "Parking Spots" for every property (the user, 2026-12-21: marinas should say berths).
-constexpr uint32_t berthsKey(int marina) {
-    char s[] = "vgb_marina_berths_0";
-    s[18] = static_cast<char>('0' + marina);
-    return textKey(s);
-}
-inline constexpr const char* kRegionWords[] = {"Port Gellhorn", "Bayside", "Ocean Beach", "Tequesta Retreat"};
-constexpr int byBerthsKey(uint32_t key) {
-    for (int i = 0; i < 4; i++)
-        if (berthsKey(i) == key) return i;
-    return -1;
+// What a marina has, for the realty app and the mod's own page: "4 small and 1 medium berth".
+inline void berthsText(const Marina& m, char* to, size_t size) {
+    const char* const names[] = {"small", "medium", "big"};
+    int kinds = 0, said = 0, last = 0;
+    size_t n = 0;
+    for (int z = 0; z < sizes::kCount; z++) kinds += countOf(m, static_cast<Size>(z)) > 0;
+    for (int z = 0; z < sizes::kCount && n < size; z++)
+        if (const int c = countOf(m, static_cast<Size>(z)))
+            n += snprintf(to + n, size - n, "%s%d %s", !said ? "" : said + 1 == kinds ? " and " : ", ", c, names[z]), said++, last = c;
+    if (n < size) snprintf(to + n, size - n, last == 1 ? " berth" : " berths");
 }
 constexpr int byPlace(uint32_t place) {
     for (int i = 0; i < kCount; i++)

@@ -60,7 +60,16 @@ bool ScriptFile::write(int scriptId, int artId, const wchar_t* name, int moreId)
         }
         if (moreId && !more_[0]) snprintf(head + n, sizeof(head) - n, "local MORE, MOREPICTURE = nil, nil\n");
     }
-    if (found && put(art_, "", art, artSize) && put(script_, head, script, scriptSize)) return true;
+#ifdef VGB_EDITOR
+    // Test builds: while the camera editor holds its tools (Ctrl, or X on a controller), the menu does not listen.
+    static char more_head[900];
+    snprintf(more_head, sizeof(more_head), "%sdo local ok, K = pcall(require, \"ui_kit\") if ok then local I, hold = K.input, false local was = I.pressed "
+             "vise.events.on(\"vicegarage.shop.hold\", function(p: any) hold = type(p) == \"table\" and p.on == true end) "
+             "I.pressed = function(a: string): boolean return not hold and was(a) end end end\n", head);
+#else
+    const char* more_head = head;
+#endif
+    if (found && put(art_, "", art, artSize) && put(script_, more_head, script, scriptSize)) return true;
     game::logf("%ls could not be written to VISE's scripts folder", name);
     return false;
 }

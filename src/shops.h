@@ -29,16 +29,25 @@ struct Shop {
     float x, y, heading;  // where the boat lies: degrees, 0 north, turning left
     float cam;            // where the camera stands: degrees from the bow, turning left
     Garage garage;
+    float out;            // how much farther out, ahead of the bow, it lies while its lights are looked at
+    struct { float x, y, z, heading; } onFoot;  // on the ground before the hall: where somebody stands who has sold the boat
 };
 // Measured in the game with a boat of 9 m in each. Door and back wall (2026-12-21): rays from the spot where nothing stood in the way, and pictures
 // along the heading; a little short where the halls are full of things.
+// The same in all four (the user, 2026-12-23): nose to the door, about 6 m behind it, the camera on the same side of the door. Lift, North
+// Slipway and Piers are one and the same hall (interior C341B34D), North Slipway with its door in the other end; Slipway is another (03BC2F06).
 inline constexpr Shop kAll[] = {
-    {"Rub 'n' Tug Marine - Lift", -6347, -6285, 290, 35, {-6370, -6260, 2.7f, 250, -6364, -6255, 4.6f, -6372, -6261, 3.6f, 3.75f, 13.4f}},  // Shoreman Ships Co.
-    {"Rub 'n' Tug Marine - Slipway", 738, -1746, 0, 35, {746, -1781, 2.0f, 45, 752.5f, -1775.5f, 4.4f, 747.1f, -1783.1f, 3.2f, 6, 15}},  // Versal Marine
-    {"Rub 'n' Tug Marine - North Slipway", -1155, 7663, 330, 35, {-1177.39f, 7625.59f, 2.91f, 5.3f, -1172, 7632, 4.6f, -1177.4f, 7625.6f, 3.5f, 14, 9}},  // Overkeel Boatyard: its own trailer's place
-    {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.75f, 3017.42f, 3.08f, 184, -6631, 3011, 5.3f, -6644, 3017, 4.4f, 6.3f, 14}},  // Hargrove Service Co.: its own trailer's place
+    {"Rub 'n' Tug Marine - Lift", -6347, -6285, 290, 35, {-6371.57f, -6261.1f, 1.65f, 250, -6364.36f, -6256.8f, 3.85f, -6373.18f, -6265.83f, 2.95f, 6.3f, 14}, 30, {-6364, -6258, 3, 250}},  // Shoreman Ships Co.
+    {"Rub 'n' Tug Marine - Slipway", 738, -1746, 0, 35, {752.15f, -1782.06f, 1.88f, 45, 743.8f, -1782.91f, 4.08f, 755.61f, -1778.45f, 3.18f, 7.3f, 9.9f}, 0, {748, -1772, 3, 45}},  // Versal Marine
+    {"Rub 'n' Tug Marine - North Slipway", -1155, 7663, 330, 35, {-1169.26f, 7628.86f, 2.91f, 5.3f, -1176.22f, 7633.53f, 5.11f, -1164.29f, 7629.42f, 4.21f, 7.3f, 10.4f}, 0, {-1172, 7634, 4, 5}},  // Overkeel Boatyard
+    {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.78f, 3017.36f, 3.08f, 184, -6631.92f, 3012.53f, 5.28f, -6643.76f, 3016.92f, 4.38f, 6.3f, 14}, 0, {-6628.5f, 3031, 4, 184}},  // Hargrove Service Co.
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
+// How much farther out, ahead of its bow, a long boat lies than one of 10 m, so that its stern is where that one's is: clear of the ramp and the
+// shore (the user, 2026-12-24: the propellers of the large ones were on the ramp).
+// At Lift, whose crane stands over a slot that the wide ones do not fit (the Calder lay on its edge), beyond the slot.
+// One wider than 8 m past the ends of the piers too (the Calder lay on both at Piers).
+constexpr float farther(const Shop& s, float length, float width = 0) { return length > 10.6f ? (length - 10) / 2 + 2 + s.out + (width > 8 ? 12 : 0) : 0; }
 // The shops as places on the map, among the game's Pay 'n' Sprays (the user, 2026-12-22: in the map's filters and search, with what a
 // Pay 'n' Spray shows). Our own place ids, which are also the texts of their names, named by area as the game names its Pay 'n' Sprays.
 // Southwind and Port Gellhorn: the game's shops beside them say so; Tequesta and Millport: the nearest named shops, 1.2-1.7 km away.
@@ -100,6 +109,13 @@ inline constexpr Pair kPairs[] = {
 constexpr float kTallest = 4.6f;  // m from keel to top: a taller boat does not go through the door, it stays in the water
 // Sailing boats stay in the water: the model's size leaves the mast out (the Marquis's went through the roof, its keel through the floor).
 inline constexpr uint64_t kSailing[] = {0xBACEFD457E065833ull /* Marquis */};
+// These stand flat on the garage's floor, without a trailer (the user, 2026-12-24).
+inline constexpr uint64_t kOnFloor[] = {0x10880FEC5B245C35ull};  // Airgator
+constexpr bool onFloor(uint64_t model) {
+    for (const uint64_t m : kOnFloor)
+        if (m == model) return true;
+    return false;
+}
 struct OnTrailer { int trailer = -1; float above = 0; };  // above: how much higher than the trailer's own point the boat's is
 // low, high: the boat model's lowest and highest point (z), length in m.
 constexpr OnTrailer trailerFor(uint64_t model, float length, float low, float high) {
@@ -114,7 +130,7 @@ constexpr OnTrailer trailerFor(uint64_t model, float length, float low, float hi
     for (int i = 0; i < static_cast<int>(sizeof(kTrailers) / sizeof(kTrailers[0])); i++) {
         if (kTrailers[i].jetski != jetski) continue;
         const float r = length / kTrailers[i].length, d = r > 1.05f ? r - 1.05f : 1.05f - r;
-        if (r >= .7f && r <= 1.3f && d < off) off = d, best = i;
+        if (r >= (jetski ? .55f : .7f) && r <= 1.3f && d < off) off = d, best = i;
     }
     if (best < 0) return {};
     return {best, kTrailers[best].top - low - .9f};

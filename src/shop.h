@@ -10,6 +10,7 @@ namespace shop {
 void start();  // the script and the events
 void stop();   // takes both away
 void saveLoaded();
+calls::Handle boat();  // the one in a shop now, nothing when none is
 // Every frame from the script. Waits inside while a boat is registered.
 void frame(uint8_t* gameBase, const calls::Handle& ped, const bool (&owned)[marinas::kCount]);
 }  // namespace shop

@@ -51,7 +51,12 @@ void finish(uint8_t* base, uint32_t inventory, const Tank& t, uint64_t now) {
 
 void saveLoaded() { g_boat = {}, g_said = -1, g_low = false; }
 
-void look(uint8_t* base, const calls::Handle& ped, const calls::Vec& p) {
+void look(uint8_t* base, const calls::Handle& ped, const calls::Vec& p, bool inShop) {
+    if (inShop) {  // the boat lies still beside the shop's pump while its menu is open: nobody asked for fuel (2026-12-25)
+        if (g_boat && calls::exists(g_boat)) finish(base, calls::inventoryOf(ped), tankOf(g_boat), GetTickCount64());
+        g_boat = {};
+        return;
+    }
     const calls::Handle v = calls::vehicleOf(ped);
     if (!v || !dock::isBoat(v)) {
         if (g_boat && calls::exists(g_boat)) finish(base, calls::inventoryOf(ped), tankOf(g_boat), GetTickCount64());

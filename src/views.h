@@ -299,6 +299,7 @@ inline constexpr Own kOwn[] = {
     {0xCA42BEF4, "sA228DD7A", 0x00000000, {-507, 304, 48}, {370, -10, -54}, 675},  // Seacab, Hull
     {0xCA42BEF4, "sD4C4E6B3", 0x00000000, {-360, 302, 404}, {210, 61, 106}, 787},  // Seacab, Hardtop
     {0xCA42BEF4, "sEF0E2FA3", 0x00000000, {-346, -138, 124}, {369, -86, -160}, 675},  // Seacab, Cabin 2
+    {0xD28ACF7A, "w:sCD9DE464", 0x00000000, {-150, -1080, 260}, {0, -600, -30}, 500},  // Nepa, Underglow: from astern
     {0xD28ACF7A, "g0", 0x00000000, {-225, 261, 448}, {269, 39, -225}, 684},  // Nepa, Hull & Deck Colors
     {0xD28ACF7A, "main", 0x00000000, {-344, 316, 275}, {348, 3, -136}, 684},  // Nepa, Whole boat
     {0xD28ACF7A, "paint1", 0x00000000, {-367, 326, 228}, {360, -2, -105}, 684},  // Nepa, Respray, zone 1

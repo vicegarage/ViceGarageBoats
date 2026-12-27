@@ -25,9 +25,12 @@
 #include "rows.h"
 #include "sale.h"
 #include "settings.h"
+#include "sky.h"
 #include "upgrades.h"
 #include "shop.h"
+#include "blips.h"
 #include "signs.h"
+#include "vise.h"
 #include "tables.h"
 #include "where.h"
 
@@ -119,7 +122,7 @@ DWORD WINAPI keepRows(void* module) {
         }
         settings::save();
         g_ready = false;
-        tables::takePlacesOut();
+        tables::freePlaces();
     }
     FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
 }
@@ -268,11 +271,12 @@ void script() {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), sky::saveLoaded(), blips::saveLoaded(), icons::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded();
         }
         const calls::Handle ped = calls::player();
+        tables::keepPlaces();
         const bool playing = calls::exists(ped) && tables::placesIn();
-        if (playing) at.letGo(ped), dock::left(), dock::keepIcon(), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
+        if (playing) at.letGo(ped), dock::left(), blips::frame(), dock::keepIcon(), sky::frame(ped), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
         if (playing && gate.settled()) shop::frame(g_base, ped, owned), moor::frame(g_base, ped, owned);  // not before it is certain what the player owns
         if (playing && gate.settled()) icons::keepShops();
         if (now < look) continue;
@@ -285,6 +289,7 @@ void script() {
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
         const bool sure = gate.settled();
+        shop::home(home);
         int has = 0;
         for (int g = 0; g < kCount; g++) {
             const bool before = owned[g];
@@ -298,7 +303,8 @@ void script() {
             else showAgain = now + 30000;
         }
         countBoats();
-        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::oneOfEach(calls::vehicleOf(ped)), dock::sendBack(ped, owned, shop::boat()), dock::keepFree(ped, owned);
+        if (sure) upgrades::adopt();
+        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::knowAgain(ped), dock::oneOfEach(ped), dock::sendBack(ped, owned, shop::boat()), dock::keepFree(ped, owned);
         fuel::look(g_base, ped, calls::position(ped), !!shop::boat());
         for (int g = 0; g < kCount; g++)
             if (menu::wanted(g)) {  // for free, from the menu
@@ -343,3 +349,9 @@ void script() {
 }
 
 }  // namespace marina
+
+// VISE 1.0.0 and later call this as soon as the game is in memory, seconds before the plugins start, and one after the other in the order of their names: so the picture
+// is there when vise-textures looks for it, right after this, also in the first start after installing. There is no log yet; what goes wrong is said when marina::start runs.
+extern "C" __declspec(dllexport) void vise_plugin_start_early(const vise_target_image_info_v1* image) {
+    if (image && image->coff_timestamp == marina::kBuild) signs::start();
+}

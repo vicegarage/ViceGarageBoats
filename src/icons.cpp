@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "blips.h"
+#include "filter_rules.h"
 #include "game.h"
 #include "host.h"
 #include "marinas.h"
@@ -37,7 +39,6 @@ uint64_t two(float x, float y) {
 }
 // Has the player uncovered this part of the map? The game's own question about its fog, with the id it uses itself.
 bool uncovered(float x, float y, float z) { return host::native(0x7F9AA9034D23A7FBull, {two(x, y), two(z, 0), 0x36548962}) & 0xFF; }  // _IS_LOCATION_REVEALED_IN_FOW_AREA
-bool exists(int32_t id) { return id &&(host::native(0xBF7F4C4E327D05E8ull, {static_cast<uint32_t>(id)}) & 0xFF); }  // DOES_BLIP_EXIST
 
 // What the realty app asks for "Set destination" and "View on map": a place's icon, and its position.
 // The game looks these up among its own places only. Never answer its other question, which place an icon is of:
@@ -306,53 +307,20 @@ Native o_highlight, o_viewed;
 // The Pay 'n' Sprays' record has two items every record has, and the roadside services' kind with the one picture
 // blip_store_paynspray; the Mod Shops' has their kind with every picture. A group without a record gets its category's record.
 // Ours is a copy of the Pay 'n' Sprays' whose third item is the mod shops' kind (our icons' style) with the anchor only.
-// The copy is never freed: the map's screen keeps the address of the record it draws from.
+// The copy is never freed and holds all it leads to (filter_rules.h): the map's screen keeps the address of the record it draws from.
 // The game opens a group only when it knows it. Ours it does not know, and a row of ours in its table of groups stopped the game
 // at the next load of a save (seen 2026-12-22). So the game is told to open the Pay 'n' Sprays' group when the map's script opens
 // ours (hkViewed), and while ours is the open one, the record asked for under the Pay 'n' Sprays' id is ours.
 std::atomic<bool> g_oursOpen{false};
-constexpr uint32_t kSprayPicture = 0x40523E2E, kAnchor = 0xB3C891A9;  // blip_store_paynspray, blip_store_mod_boat
-constexpr uint32_t kModShopKind = 0xCE2897C4;
-constexpr uint32_t kRecord = 0x28, kMaxItems = 8;
-struct Filter { const uint8_t* from; uint8_t record[kRecord]; uint8_t items[kMaxItems][kRecord]; uint32_t picture[4]; };
-constexpr int kFilters = 4;  // the map has three lists, and one of them has the groups
-Filter* g_filters = nullptr;
+filter::Filter (*g_filters)[filter::kFilters] = nullptr;
 using FindRecord = uint8_t* (*)(void* lists, uint16_t count, uint32_t key, uint32_t id);
 FindRecord o_record;
-// Our group's record, made from the Pay 'n' Sprays' `from`: null when that one is not as expected (then the category's is drawn).
 uint8_t* filterOf(const uint8_t* from) {
-    if (!g_filters && !(g_filters = reinterpret_cast<Filter*>(rows::memory(sizeof(Filter) * kFilters)))) return nullptr;
-    Filter* f = nullptr;
-    for (int i = 0; i < kFilters && !f; i++) {
-        if (g_filters[i].from == from) return g_filters[i].record;
-        if (!g_filters[i].from) f = &g_filters[i];
-    }
-    if (!f) return nullptr;
-    Filter made{};
-    const uint8_t* items;
-    uint16_t n;
-    if (!rows::copy(made.record, from, kRecord)) return nullptr;
-    memcpy(&items, made.record + 0x18, 8), memcpy(&n, made.record + 0x20, 2);
-    if (!items || !n || n > kMaxItems || !rows::copy(made.items, items, n * kRecord)) return nullptr;
-    int ours = -1;
-    for (uint16_t i = 0; i < n && ours < 0; i++) {
-        const uint32_t* pictures;
-        uint16_t k;
-        uint32_t first;
-        memcpy(&pictures, made.items[i] + 8, 8), memcpy(&k, made.items[i] + 0x10, 2);
-        if (pictures && k == 1 && rows::copy(&first, pictures, 4) && first == kSprayPicture) ours = i;
-    }
-    if (ours < 0) return nullptr;
-    const uint32_t id = shops::kGroup;
-    memcpy(made.record, &id, 4);
-    memcpy(made.items[ours], &kModShopKind, 4), memcpy(made.items[ours] + 4, &kModShopKind, 4);
-    made.picture[0] = kAnchor;
-    *f = made;
-    const uint32_t* const picture = f->picture;  // the addresses inside the copy
-    const uint8_t* const first = f->items[0];
-    memcpy(f->items[ours] + 8, &picture, 8), memcpy(f->record + 0x18, &first, 8);
-    f->from = from;  // last: from then on it is found
-    return f->record;
+    if (!g_filters && !(g_filters = reinterpret_cast<filter::Filter (*)[filter::kFilters]>(rows::memory(sizeof(*g_filters))))) return nullptr;
+    uint8_t* const ours = filter::of(*g_filters, from, shops::kGroup, rows::copy);
+    static bool told = false;
+    if (!ours && !told) told = true, game::logf("the map's filter for the boat shops can't be made: their category's is shown");
+    return ours;
 }
 uint8_t* hkRecord(void* lists, uint16_t count, uint32_t key, uint32_t id) {
     uint8_t* const game = o_record(lists, count, key, id);
@@ -428,6 +396,7 @@ bool hkPath(const uint32_t* place, Path* out) {  // one caller: the native the m
 
 }  // namespace
 
+void saveLoaded() { g_oursOpen = false, g_focus = 0, g_card = 0; }  // the map starts anew
 const char* onMap() {
     for (int i = 0; i < kAbouts; i++)
         if (const char* why = host::hook(where::rva(kAbout[i]), reinterpret_cast<void*>(kOurs[i]), reinterpret_cast<void**>(&o_about[i]))) return why;
@@ -465,7 +434,7 @@ const char* answer() {
 void keep(int marina, sale::Icon icon, int free) {
     Made& m = g_made[marina];
     const int32_t old = m.id;
-    const bool there = exists(old), full = icon == sale::Icon::owned && !free, was = m.icon == sale::Icon::owned && !m.free;
+    const bool there = blips::there(old), full = icon == sale::Icon::owned && !free, was = m.icon == sale::Icon::owned && !m.free;
     constexpr uint32_t kFull = 0xAAFEF267;  // the car beside the icon of a garage of the game's with no free spot
     m.free = free;
     if (there && m.icon == icon) {
@@ -474,8 +443,7 @@ void keep(int marina, sale::Icon icon, int free) {
     }
     if (there) {
         m.id = 0;
-        alignas(16) int32_t id[4] = {old};
-        host::native(0xB8555AB50D3C3625ull, {reinterpret_cast<uint64_t>(id)});  // REMOVE_BLIP
+        blips::remove(old);
     }
     m.id = 0, m.icon = icon;
     if (icon == sale::Icon::none) return;
@@ -517,12 +485,11 @@ void keepShops() {
     bool changed = false;
     for (int i = 0; i < kIcons; i++) {
         const shops::Shop& s = shops::kAll[i < shops::kCount ? i : 0];
-        const bool group = i == shops::kCount, there = *ids[i] > 0 && exists(*ids[i]);
+        const bool group = i == shops::kCount, there = *ids[i] > 0 && blips::there(*ids[i]);
         if (!group && !uncovered(s.x, s.y, s.garage.floor)) {  // it can also be covered again: an earlier save was loaded
             if (!*ids[i]) continue;
-            alignas(16) int32_t id[4] = {*ids[i]};
+            blips::remove(*ids[i]);
             *ids[i] = 0, changed = true;
-            if (there) host::native(0xB8555AB50D3C3625ull, {reinterpret_cast<uint64_t>(id)});  // REMOVE_BLIP
             continue;
         }
         if (there) continue;

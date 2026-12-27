@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 #include "boats.h"
@@ -42,7 +43,8 @@ constexpr int kItems = 0, kPrices = 1, kAwards = 2, kPlaces = 3;
 
 uint8_t* g_base;
 uint8_t* g_rows[4];
-uint8_t* g_placesWere;
+uint8_t* g_placesWere;   // the places as they were before ours went in
+uint8_t* g_placesOwn;    // and as we made them then: what is left of ours when another mod that put its own on top takes those off
 uint16_t g_placesWereN[2];
 rules::Settled g_settled[kPlaces];
 char g_why[120] = "not looked yet";
@@ -261,7 +263,7 @@ bool add(int i, When when = When::settled) {
         rules::insert(a, m++, t.stride, q.at, row);
     }
     if (t.inPlace && m != n[0]) {
-        g_placesWere = rows;
+        g_placesWere = rows, g_placesOwn = a;
         memcpy(g_placesWereN, n, 4);
     }
     // The rows of another mod that came after ours hold ours too: then only the price row of the slots can be new.
@@ -319,14 +321,35 @@ void makeSure() {
 
 void withParq() { g_parq = true; }
 bool placesIn() { return ours(kPlaces); }
+// Another mod that stops, as ViceGarage when it is loaded anew, puts the game's own places back, and ours are gone with its (B-008). So the script looks now
+// and then. Never while the game is without its places.
+static std::atomic<bool> g_freed{false};
+void freePlaces() {
+    {
+        const Lock lock;
+        g_freed = true;
+    }
+    takePlacesOut();
+}
+void keepPlaces() {
+    static ULONGLONG next = 0;
+    if (const ULONGLONG now = GetTickCount64(); now < next || g_freed || ours(kPlaces)) return;
+    else next = now + 100;
+    const Lock lock;
+    uint16_t before = 0, after = 0;
+    const uint8_t* n = g_base + where::rva(kTables[kPlaces].global) + 8;
+    if (g_freed || !copy(&before, n, 2) || !add(kPlaces) || !copy(&after, n, 2)) return;
+    if (after != before) game::logf("another mod took the marinas' places out: they are in again, %d rows instead of %d", after, before);
+}
 void addPlaces() {
     const Lock lock;
+    g_freed = false;
     if (g_base && !ours(kPlaces)) add(kPlaces);
 }
 void takePlacesOut() {  // the game's own back, so it only ever frees its own memory
     const Lock lock;
-    if (!g_placesWere || !ours(kPlaces)) return;
-    uint8_t* h = g_base + where::rva(kTables[kPlaces].global);
+    uint8_t *h = g_base + where::rva(kTables[kPlaces].global), *rows = nullptr;
+    if (!g_placesWere || !copy(&rows, h, 8) || (rows != g_rows[kPlaces] && rows != g_placesOwn)) return;
     LONG n;
     memcpy(&n, g_placesWereN, 4);
     InterlockedExchange(&at<LONG>(h + 8), n);  // the shorter count first

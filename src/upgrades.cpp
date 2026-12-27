@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,17 +14,23 @@
 #include "hooks.h"
 #include "host.h"
 #include "mods.h"
+#include "owned.h"
 #include "script_file.h"
 #include "vise.h"
+#include "vise/game_ui.hpp"
+#include "work.h"
 
 namespace upgrades {
 
 namespace {
-constexpr int kMost = 400;  // as many as the game keeps vehicles
-struct Entry { uint32_t look; Boat b; };
-Entry g_all[kMost];
-int g_count = 0;
 SRWLOCK g_lock = SRWLOCK_INIT;
+work::List g_save;         // of the save that is loaded: it decides (work.h)
+work::File g_kept;         // of the file
+uint32_t g_when = 0;       // when g_save was last changed
+uint64_t g_generation = ~0ull;  // of the save it was read from, VISE's number (~0: to be read again)
+bool g_inSave = false;     // it can be kept in the save
+bool g_dirty = false;      // the save does not have the newest yet
+bool g_unreadFile = false;  // the file is there and can't be read: nothing is written over it
 std::wstring g_file;
 // The boats in the world that have theirs on: a boat made anew (another handle) gets them again.
 struct On { uint64_t a, b; uint32_t look; };
@@ -33,16 +40,107 @@ uint64_t g_driveA = 0, g_driveB = 0;  // the one the player drives has the upgra
 uint32_t g_driveLook = 0;
 std::atomic<bool> g_tell{true};  // the pictures' mod does not know the newest yet
 
-void write() {  // under the lock
-    if (g_file.empty()) return;
-    std::string text = "; ViceGarageBoats: what each registered boat got at Rub 'n' Tug (its look = engine propeller turbo, then slot:item)\n";
-    char b[kLine];
-    for (int i = 0; i < g_count; i++)
-        if (g_all[i].b.any()) text.append(b, format(b, sizeof(b), g_all[i].look, g_all[i].b));
+uint32_t clock() {
+    FILETIME t;
+    GetSystemTimeAsFileTime(&t);
+    return work::seconds(static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime);
+}
+bool readFile() {  // under the lock. False: it is there and can't be read
+    HANDLE h = CreateFileW(g_file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
+    LARGE_INTEGER size{};
+    FILETIME t{};
+    DWORD got = 0;
+    std::string text;
+    bool ok = GetFileSizeEx(h, &size) && size.QuadPart < 16 << 20 && GetFileTime(h, nullptr, nullptr, &t);
+    if (ok) text.resize(static_cast<size_t>(size.QuadPart)), ok = text.empty() || (ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &got, nullptr) && got == text.size());
+    CloseHandle(h);
+    if (ok) work::read(text, work::seconds(static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime), g_kept);
+    return ok;
+}
+void write() {  // under the lock. Whole or not at all
+    if (g_file.empty() || g_unreadFile) return;
+    const std::string text = work::write(g_kept);
+    const std::wstring fresh = g_file + L".new";
     FILE* f = nullptr;
-    if (_wfopen_s(&f, g_file.c_str(), L"wb") || !f) return game::logf("the boats' upgrades could not be written");
-    fwrite(text.data(), 1, text.size(), f);
-    fclose(f);
+    bool ok = !_wfopen_s(&f, fresh.c_str(), L"wb") && f;
+    if (ok) ok = fwrite(text.data(), 1, text.size(), f) == text.size(), ok = !fclose(f) && ok;
+    if (!ok || !MoveFileExW(fresh.c_str(), g_file.c_str(), MOVEFILE_REPLACE_EXISTING)) game::logf("the boats' upgrades could not be written to their file");
+}
+const Boat* find(uint32_t look) {  // under the lock
+    const Boat* b = g_save.find(look);
+    return b ? b : g_kept.boats.find(look);
+}
+
+// ---- in the save ----
+// VISE keeps blobs under names in each story save. It reads a name at a load only when it was asked for before, so the first asking is at the mod's start.
+constexpr const char* kNames[work::kPieces] = {"ViceGarageBoats.work", "ViceGarageBoats.work2", "ViceGarageBoats.work3"};
+const vise_gameui_api_v1* saves() {
+    static vise_gameui_api_v1 api{};
+    if (api.size) return &api;
+    using Get = int(VISE_CALL*)(void*, uint32_t);
+    const HMODULE core = GetModuleHandleW(L"vise_core.dll");
+    const auto get = core ? reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(core, "vise_core_get_gameui_api"))) : nullptr;
+    vise_gameui_api_v1 now{};
+    if (!get || !get(&now, sizeof(now)) || !now.available || now.size < offsetof(vise_gameui_api_v1, save_data_set) + sizeof(now.save_data_set) || !now.save_data_get || !now.save_data_set) return nullptr;
+    api = now;
+    return &api;
+}
+void say(int what, const char* text) {  // once in a row
+    static int said = 0;
+    if (said != what) said = what, game::logf("%s", text);
+}
+bool store() {  // under the lock. True: the save that is made next has it all
+    static char bytes[work::kRoom];
+    const vise_gameui_api_v1* api = saves();
+    if (!api || !g_inSave) return false;
+    int fitted = 0;
+    const size_t n = work::pack(g_save, g_when, bytes, fitted);
+    for (int i = 0; i < work::kPieces; i++) {
+        const size_t from = i * work::kPiece < n ? i * work::kPiece : n, size = n - from < work::kPiece ? n - from : work::kPiece;
+        if (api->save_data_set(api->ctx, kNames[i], g_generation, bytes + from, static_cast<uint32_t>(size)) != VISE_OK) return false;  // while a save is read: later again
+    }
+    g_dirty = false;
+    if (fitted < g_save.count) say(4, "not all boats' upgrades fit into the save: the file has them all");
+    return fitted == g_save.count;
+}
+void again() {  // under the lock: all boats in the world get theirs anew
+    g_ons = 0, g_driveA = g_driveB = 0, g_tell = true;
+}
+void sync() {  // whether another save was loaded: its boats' work
+    static char bytes[work::kRoom];
+    AcquireSRWLockExclusive(&g_lock);
+    if (g_unreadFile && readFile()) g_unreadFile = false, g_generation = ~0ull, again(), game::logf("the boats' upgrades: the file can be read now, %d boats", g_kept.boats.count);
+    const vise_gameui_api_v1* api = saves();
+    uint64_t generation[work::kPieces] = {};
+    size_t n = 0;
+    bool there = api != nullptr, known = true;
+    for (int i = 0; there && i < work::kPieces; i++) {
+        uint32_t size = 0;
+        int32_t present = 0;
+        there = api->save_data_get(api->ctx, kNames[i], &generation[i], bytes + n, static_cast<uint32_t>(work::kPiece), &size, &present) == VISE_OK && generation[i] == generation[0];
+        known &= present >= 0;
+        if (present > 0) n += size;
+    }
+    if (!api) say(1, "the boats' upgrades are only kept in their file: this VISE has no data of mods in saves");
+    if (there && generation[0] != g_generation) {
+        g_generation = generation[0], g_dirty = false;
+        const work::Got got = known ? work::unpack(bytes, n, g_save, g_when) : work::Got::nothing;
+        if (!known) g_save.count = 0, g_when = 0;
+        g_inSave = known && got != work::Got::newer;  // what is not known is not written over
+        if (!g_inSave) say(2, known ? "the boats' upgrades in this save are from a newer version: the file is used, and the save's stay as they are" : "the boats' upgrades in this save were not read: the file is used");
+        if (got == work::Got::broken) say(3, "the boats' upgrades in this save are damaged: the file is used");
+        if (g_inSave && !g_unreadFile) {
+            if (g_save.count) game::logf("upgrades and mods of %d boats in this save", g_save.count);
+            const uint32_t before = g_when;
+            if (work::meet(g_save, g_when, g_kept)) game::logf("the file's are newer than this save's: taken from there");
+            g_dirty = g_when != before;
+            if (work::copyMissing(g_save, g_kept)) write();
+        }
+        again();
+    }
+    if (g_dirty) store();
+    ReleaseSRWLockExclusive(&g_lock);
 }
 }  // namespace
 
@@ -58,37 +156,45 @@ void overlay(const Boat& b, mods::On& o) {
 }
 Boat of(uint32_t look) {
     AcquireSRWLockShared(&g_lock);
-    Boat b;
-    for (int i = 0; i < g_count; i++)
-        if (g_all[i].look == look) b = g_all[i].b;
+    const Boat* const found = find(look);
+    const Boat b = found ? *found : Boat{};
     ReleaseSRWLockShared(&g_lock);
     return b;
 }
 void set(uint32_t look, const Boat& b) {
+    sync();
     AcquireSRWLockExclusive(&g_lock);
-    int i = 0;
-    while (i < g_count && g_all[i].look != look) i++;
-    if (i == g_count && g_count < kMost) g_count++;
-    if (i < g_count) g_all[i] = {look, b};
+    const uint32_t now = clock();
+    bool inSave = false;
+    if (g_inSave) inSave = g_save.put(look, b), g_when = now, g_dirty = true, inSave = store() && inSave;
+    if (!inSave) g_kept.legacy = now;  // the file alone has it: it goes before what the save has
+    if (b.any()) g_kept.boats.put(look, b);
+    else g_kept.boats.drop(look);
     write();
-    ReleaseSRWLockExclusive(&g_lock);
     for (int k = 0; k < g_ons; k++)
         if (g_on[k].look == look) g_on[k] = g_on[--g_ons], k--;  // on again
     g_driveA = g_driveB = 0, g_tell = true;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+void adopt() {
+    static owned::List all;
+    if (!owned::read(host::gameBase(), all)) return;
+    AcquireSRWLockExclusive(&g_lock);
+    int some = 0;
+    if (g_inSave && !g_unreadFile)
+        for (int i = 0; i < all.count; i++)
+            if (all.all[i].boat && work::adopt(g_save, all.all[i].look, g_kept)) g_dirty = true, some += g_save.find(all.all[i].look)->any();
+    if (some) game::logf("upgrades and mods of %d boats go from the file into the save", some);
+    ReleaseSRWLockExclusive(&g_lock);
 }
 void load(const wchar_t* folder) {
     AcquireSRWLockExclusive(&g_lock);
     g_file = std::wstring(folder) + L"\\ViceGarageBoats-upgrades.txt";
-    g_count = 0;
-    FILE* f = nullptr;
-    if (!_wfopen_s(&f, g_file.c_str(), L"rb") && f) {
-        char line[kLine + 8];
-        while (g_count < kMost && fgets(line, sizeof(line), f))
-            if (parse(line, g_all[g_count].look, g_all[g_count].b)) g_count++;
-        fclose(f);
-    }
+    g_unreadFile = !readFile();
+    if (g_unreadFile) game::logf("the file with the boats' upgrades can't be read now: tried again");
+    else if (g_kept.boats.count) game::logf("upgrades and mods of %d boats in the file", g_kept.boats.count);
     ReleaseSRWLockExclusive(&g_lock);
-    if (g_count) game::logf("upgrades and mods of %d boats", g_count);
+    sync();
 }
 
 namespace {
@@ -121,6 +227,7 @@ void dress(const hooks::Twin& v, uint32_t look) {  // its mods, once for each ti
 
 void inShop(uint64_t a, uint64_t b) { g_shopA = a, g_shopB = b; }
 void keep() {
+    sync();
     for (int k = 0; k < g_ons; k++)  // those that are gone
         if (!exists(g_on[k].a, g_on[k].b)) g_on[k] = g_on[--g_ons], k--;
     hooks::Twin t;
@@ -156,10 +263,12 @@ constexpr char kAsk[] = "vicegarage.boats.marks.ask", kMarks[] = "vicegarage.boa
 vise_handle_t g_askSub{}, g_dressSub{};
 struct Copy { uint32_t look; uint64_t a, b; int round; ULONGLONG next; } g_copy{};  // the one to get its boat's work on
 void tellMarks() {
-    static uint32_t all[kMost][2];
+    static uint32_t all[2 * work::kMost][2];
     AcquireSRWLockShared(&g_lock);
-    const int n = g_count;
-    for (int i = 0; i < n; i++) all[i][0] = g_all[i].look, all[i][1] = markOf(g_all[i].b);
+    int n = 0;
+    for (int i = 0; i < g_save.count; i++) all[n][0] = g_save.all[i].look, all[n++][1] = markOf(g_save.all[i].b);
+    for (int i = 0; i < g_kept.boats.count; i++)
+        if (const work::Entry& e = g_kept.boats.all[i]; !g_save.find(e.look)) all[n][0] = e.look, all[n++][1] = markOf(e.b);
     ReleaseSRWLockShared(&g_lock);
     char json[1100];
     for (int i = 0; i < n;) {

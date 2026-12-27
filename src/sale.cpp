@@ -19,6 +19,12 @@ int HomeGate::ask(uint64_t nowMs, bool playing, int home) {
     return settled_ ? home_ : 0;
 }
 bool onSale(int marina, int home) { return home >= marinas::kAll[marina].home; }
+const char* whyNoMarina(int home) {
+    for (int g = 0; g < marinas::kCount; g++)
+        if (onSale(g, home)) return "You need a marina to register a boat";
+    static_assert(marinas::kAll[0].home == 2);  // the first one
+    return "Marinas go on sale with your 2nd home";
+}
 
 uint32_t otherPrice(uint32_t dollars, int way) {
     const uint32_t from = way < 0 && dollars ? dollars - 1 : dollars;  // down from a border: the steps below it

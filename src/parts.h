@@ -92,7 +92,6 @@ inline constexpr sight::Focus kFocus[] = {
     {55, -80, -20, 104, 0x4322CFD7BDC6},
     {6, -100, 474, 26, 0xC0AF00200000},
     {-14, -802, 188, 42, 0x5AF5025F6200},
-    {0, -308, 100, 51, 0x6AA600F9F000},
     {6, 147, 79, 81, 0xEA9BFEC4ADE6},
     {6, -1, 336, 37, 0x3540DEFADED0},
     {-5, 5, 30, 14, 0xF03AEC005ECA},
@@ -118,6 +117,7 @@ inline constexpr sight::Focus kFocus[] = {
     {-56, 811, 297, 14, 0xA004B020009F},
     {141, 538, 240, 25, 0xF50973220279},
     {-34, -175, 391, 11, 0x4FF200232000},
+    {0, -214, 100, 36, 0x6AA600F9F000},
     {0, -214, 100, 36, 0x6AA600F9F000},
     {-3, -573, 103, 27, 0x480335AF5020},
     {59, 106, 322, 32, 0xF70EBD7000D3},
@@ -290,6 +290,7 @@ inline constexpr sight::Focus kFocus[] = {
     {0, -130, 66, 4, 0xDFEB87726680},
     {10, -120, 34, 4, 0x7E2096F06320},
     {0, -300, 75, 4, 0x3B8226FDD520},
+    {0, -305, 10, 10, 0x000000CFC000},
     {0, -78, 100, 13, 0x6AA600F9F000},
     {0, -78, 100, 13, 0x6AA600F9F000},
     {0, 25, 73, 29, 0xDFCC69AAA9BF},
@@ -379,6 +380,7 @@ inline constexpr sight::Focus kFocus[] = {
     {2, -522, 50, 9, 0x022003AF8200},
     {5, -522, 145, 7, 0x60E335F9B732},
     {5, -551, 165, 5, 0x0440007F3000},
+    {0, -516, 10, 13, 0x000000CFC000},
     {0, -129, 100, 21, 0x6AA600F9F000},
     {0, -129, 100, 21, 0x6AA600F9F000},
     {5, 17, 115, 8, 0xAB3566F7C649},
@@ -456,6 +458,8 @@ inline constexpr sight::Focus kFocus[] = {
     {-8, 445, 132, 14, 0xF979CB806B5B},
     {4, -516, 18, 12, 0x2EF0008F7200},
     {10, -744, 42, 14, 0x2540037F8300},
+    {0, -187, 100, 31, 0x6AA600F9F000},
+    {0, -187, 100, 31, 0x6AA600F9F000},
     {0, -187, 100, 31, 0x6AA600F9F000},
     {0, -187, 100, 31, 0x6AA600F9F000},
     {0, -187, 100, 31, 0x6AA600F9F000},
@@ -569,6 +573,7 @@ inline constexpr sight::Focus kFocus[] = {
     {-44, 963, 210, 8, 0x50057000046F},
     {247, -654, 65, 13, 0x5D0004EF6000},
     {0, -1031, 10, 25, 0x000000CFC000},
+    {0, -252, 100, 42, 0x6AA600F9F000},
     {5, 616, 32, 53, 0xA769D84438DF},
     {5, -128, 226, 63, 0xDD8EDDDC0DBF},
     {0, -2, -10, 12, 0x67979A07BFA3},
@@ -607,6 +612,7 @@ inline constexpr sight::Focus kFocus[] = {
     {-4, -131, 75, 113, 0xF857598F7664},
     {71, 731, 65, 16, 0x30D06F050380},
     {0, -1380, 10, 34, 0x000000CFC000},
+    {0, -336, 100, 56, 0x6AA600F9F000},
     {0, -336, 100, 56, 0x6AA600F9F000},
     {-15, -66, 269, 114, 0xFDAC99AF9875},
     {6, -486, 442, 37, 0x8FE748949730},
@@ -670,6 +676,7 @@ inline constexpr sight::Focus kFocus[] = {
     {0, 33, 40, 4, 0xD55865323DF6},
     {0, -133, 40, 3, 0x7BC72480752F},
     {5, -313, 95, 6, 0x3C7025FF7400},
+    {0, -278, 10, 10, 0x000000CFC000},
     {0, -72, 100, 12, 0x6AA600F9F000},
     {10, 7, 25, 28, 0x7FA038865664},
     {99, -756, -19, 7, 0x007004F98000},
@@ -763,7 +770,6 @@ inline constexpr uint32_t kItems[] = {
     0xAA74B459, 0xFCA5D8B6, 0xC9E3E716, 0xC4BCE8E9, 0xE129A1C2,
     0xCD368E9D, 0x6AF649FE, 0x62DA06E5,
     0xD39A54CC, 0x4C0AFD9F, 0x1B41146C, 0x23062CB1, 0x4F4BBE69, 0xCD3B6493, 0xFB1BDE5C, 0x2681B826, 0xC5DBFE17, 0x8D0B79CA, 0x0EEA612A, 0xC4AED07D, 0xD5F97312, 0xABC31EA6, 0x68707B9A, 0xC540B541, 0xAF5C7420, 0xB51186B4, 0xAEC87A32, 0x71A5DDC5, 0x436ED179, 0x2A8CE2DF,
-    0x14CFE03F,
     0x59D3B366, 0x54CC2BB2, 0x827D55F0, 0x96B5181D, 0x08C0831C, 0xF81435C8, 0x9B68376D, 0x92589FEA, 0xB3FAC66B, 0xBFE65638, 0x2DFB9043, 0xB57503D2, 0x79C8DB29, 0x3D16A477, 0x570FD895, 0x64886992, 0xE8631087, 0x4ED49747, 0x596D150C, 0xD545D4C3, 0x79D99DE8, 0xCCBCB06B, 0x064FC3BC, 0x7AA580B9, 0x538BB369, 0xFAE37D92, 0x0B885F3F, 0xC9F94809, 0x389E89A2,
     0xEE849B2F, 0x356D9418, 0xA536F3AD, 0x345CFECC, 0x06A5A35E, 0xD8A3E3BA, 0x14FF5C74, 0x6A349572,
     0x791B5051,
@@ -781,6 +787,7 @@ inline constexpr uint32_t kItems[] = {
     0x23062CB1, 0x2681B826, 0xC5DBFE17, 0x4F4BBE69, 0xCD3B6493, 0xFB1BDE5C, 0x8D0B79CA, 0x0EEA612A, 0xC4AED07D, 0xD5F97312, 0xABC31EA6, 0x68707B9A, 0xC540B541, 0xAF5C7420, 0x1B41146C, 0xB51186B4, 0xAEC87A32, 0x4C0AFD9F, 0xD39A54CC, 0x71A5DDC5, 0x436ED179, 0x2A8CE2DF,
     0x5F172627, 0xF4B3F941, 0x4959A6D6, 0x7EAB2039, 0xEE77C0CE, 0x29655D20, 0x100C4AD2, 0xB17D3594, 0x16657C7F, 0x66581CFF, 0xC5CE46C9, 0xD566E5FA, 0x0BF2D315,
     0xEA11CC8C, 0x0F00166C, 0x393A2593, 0x5C36247A, 0x68558998, 0x836059C3, 0x83BBF1DB, 0xD7409655, 0xEF45CACE, 0xF3A1D91A,
+    0xF03595C7, 0x0F707645, 0xCFFA86D1, 0xE51FF6AE,
     0x4EEC4449, 0x58959BC6, 0x98FA26C3, 0x6155C6AE, 0x25097266,
     0x0A094F6C, 0xFB7C39BD, 0xB823442B,
     0x3DC66907, 0xAC489274, 0x08EAC0ED,
@@ -855,6 +862,7 @@ inline constexpr uint32_t kItems[] = {
     0x541E059A, 0xED4FC859, 0xA601E260, 0x265FB7C6, 0x640DC19C, 0x830455DF, 0x929052E7, 0xADFA50D4, 0xAF1F7F10, 0xBDC56797, 0xC13FAA46, 0xC79B8D37, 0xD39938EB, 0xD79EC2C1, 0xE443B596, 0xEED65C99, 0xF4EE42F9, 0xF55BC333, 0xF770D132,
     0xA3422B9F, 0xD04E5D24, 0x44521B26, 0xAF219DC3,
     0x40488DB5, 0x6040F615, 0x4481A22E, 0x6037751B, 0x03C13C30, 0x23A47BF6, 0xBA48F888, 0x3C897D07, 0xC6F4ED7A, 0xC5662312, 0xACA07157, 0xAD1B41DC, 0x0AB44886,
+    0xF7450DFF, 0x1599B445, 0xB461E2A9, 0xF96D29E9, 0x05155CE2, 0x336EF8CF, 0x84E3C23C, 0xE1C96462, 0xEDD22F7C, 0xF8BA9A49, 0xFFF69D53,
     0x2E2352BB,
     0x83BBF1DB, 0x68558998, 0x0F00166C, 0x393A2593, 0x5C36247A, 0x836059C3, 0xD7409655, 0xEA11CC8C, 0xEF45CACE, 0xF3A1D91A,
     0x5E7D27BC, 0x6D5F405C, 0x24C7AF2E, 0x6AF3BB85, 0x76CB5858, 0x8901FCC5,
@@ -870,7 +878,7 @@ inline constexpr uint32_t kItems[] = {
     0x87F56033, 0x108E2170,
     0x4F1B49CC, 0x1F73B2E9, 0x1812F664, 0xDABC7892, 0x84D03735, 0x6BA1EF7A, 0x45555CF5, 0x4992648F, 0x5D2E8D24, 0x96FC8CEB, 0x9A9384F3, 0x56FA1A4A, 0xF429E0EF, 0x15E41FB4, 0x5D6BFB60,
     0xA3422B9F, 0xD04E5D24, 0x44521B26, 0xAF219DC3,
-    0xD7409655, 0x5C36247A, 0x0F00166C, 0x393A2593, 0x68558998, 0x83BBF1DB, 0xEA11CC8C, 0xF3A1D91A,
+    0xD7409655, 0x5C36247A, 0x0F00166C, 0x393A2593, 0x68558998, 0x836059C3, 0x83BBF1DB, 0xEA11CC8C, 0xEF45CACE, 0xF3A1D91A,
     0x68D54499,
     0xAD132782, 0x9922AE70,
     0xE21EED84, 0x8B02F015, 0xEED64909, 0x8513461C, 0x8E388981, 0x63C4C96E, 0x95FC0577, 0x1146696B, 0x3A8FFA91, 0x75896921, 0x9E73208E, 0x92722BA1,
@@ -899,6 +907,7 @@ inline constexpr uint32_t kItems[] = {
     0x6040F615, 0xC6F4ED7A, 0xC5662312, 0x4481A22E, 0x6037751B, 0x03C13C30, 0x23A47BF6, 0xBA48F888, 0x3C897D07, 0x40488DB5, 0xACA07157, 0xAD1B41DC, 0x0AB44886,
     0xD71978B7, 0x833E052F, 0xF3116946, 0xE6795C3E, 0x776C29FC, 0x036F1486, 0xAE4B0479,
     0x47918486, 0x291DC59C, 0xF8180607, 0xFE4AB6E2, 0x8D0EE00A, 0x17570A73, 0x36D4816A, 0x6464DC8A, 0x52EA7597,
+    0xF96D29E9, 0x1599B445, 0xE1C96462, 0x05155CE2, 0x336EF8CF, 0x84E3C23C, 0xB461E2A9, 0xEDD22F7C, 0xF7450DFF, 0xF8BA9A49, 0xFFF69D53,
     0xEF45CACE, 0x0F00166C, 0x393A2593, 0x5C36247A, 0x68558998, 0x836059C3, 0x83BBF1DB, 0xD7409655, 0xEA11CC8C, 0xF3A1D91A,
     0x7B107214, 0xC5EA56AD, 0xDC35E3C0,
     0xB661D9F9,
@@ -935,6 +944,8 @@ inline constexpr uint32_t kItems[] = {
     0xA3422B9F, 0xD04E5D24, 0x44521B26, 0xAF219DC3,
     0xD71978B7, 0x776C29FC, 0xF3116946, 0xE6795C3E, 0x833E052F, 0x036F1486, 0xAE4B0479,
     0x2E2352BB,
+    0xCFFA86D1, 0x0F707645, 0xE51FF6AE, 0xF03595C7,
+    0x7B107214, 0xC5EA56AD, 0xDC35E3C0,
     0xD114D2AA, 0x1E6D7CFF, 0x513FE376, 0xA4B46C58, 0xA84C0528,
     0xDF28D722, 0x35FA893F, 0xF089B6E0,
     0x94322DA7,
@@ -994,6 +1005,7 @@ inline constexpr uint32_t kItems[] = {
     0x203996C3, 0xCB5CF93B, 0xB79D0637, 0x12DD6A06, 0xCE21FCB6, 0x36F9BAAE, 0xF7E7C7BF, 0x473FA6AC, 0xF308B9BB, 0xD6ED4D50, 0x716F9AF3, 0xBB34AE7C, 0xCDE2D3D8, 0xE1D4D18B,
     0xFB1BDE5C, 0x0EEA612A, 0xCD3B6493, 0x2681B826, 0x23062CB1, 0x4F4BBE69, 0xC5DBFE17, 0x8D0B79CA, 0xC4AED07D, 0xD5F97312, 0xABC31EA6, 0x68707B9A, 0xC540B541, 0xAF5C7420, 0x1B41146C, 0xB51186B4, 0xAEC87A32, 0x4C0AFD9F, 0xD39A54CC, 0x71A5DDC5, 0x436ED179, 0x2A8CE2DF,
     0xF8BA9A49, 0xF96D29E9, 0x05155CE2, 0x1599B445, 0x336EF8CF, 0x84E3C23C, 0xB461E2A9, 0xE1C96462, 0xEDD22F7C, 0xF7450DFF, 0xFFF69D53,
+    0xF03595C7, 0x0F707645, 0xCFFA86D1, 0xE51FF6AE,
     0x9A4C5817, 0x110B6A23, 0xF779FF9F, 0xC5D11BFE, 0xFAE37D92, 0x234E1D4F, 0x58E4CD11, 0x1E3D4B46,
     0x42A878BE, 0xD46E735E, 0xACCD9DCA, 0x60534A72,
     0x34CCEE64,
@@ -1011,6 +1023,7 @@ inline constexpr uint32_t kItems[] = {
     0x2681B826, 0x23062CB1, 0xCD3B6493, 0xC5DBFE17, 0x4F4BBE69, 0xFB1BDE5C, 0x8D0B79CA, 0x0EEA612A, 0xC4AED07D, 0xD5F97312, 0xABC31EA6, 0x68707B9A, 0xC540B541, 0xAF5C7420, 0x1B41146C, 0xB51186B4, 0xAEC87A32, 0x4C0AFD9F, 0xD39A54CC, 0x71A5DDC5, 0x436ED179, 0x2A8CE2DF,
     0x348916FB, 0xB6CEB701, 0x65C8B917, 0x3A81EF83, 0xD28E92E7, 0xE2B53B44, 0x36E4CE76,
     0xFFF69D53, 0x05155CE2, 0xF96D29E9, 0x1599B445, 0x336EF8CF, 0x84E3C23C, 0xB461E2A9, 0xE1C96462, 0xEDD22F7C, 0xF7450DFF, 0xF8BA9A49,
+    0xF03595C7, 0x0F707645, 0xCFFA86D1, 0xE51FF6AE,
     0x14CFE03F,
     0x2A9ABCDF,
     0xE44C7F65,
@@ -1038,6 +1051,7 @@ inline constexpr uint32_t kItems[] = {
     0xED4FC859, 0xADFA50D4, 0x265FB7C6, 0x541E059A, 0x640DC19C, 0x830455DF, 0x929052E7, 0xA601E260, 0xAF1F7F10, 0xBDC56797, 0xC13FAA46, 0xC79B8D37, 0xD39938EB, 0xD79EC2C1, 0xE443B596, 0xEED65C99, 0xF4EE42F9, 0xF55BC333, 0xF770D132,
     0x89AC4A64, 0x0FBDBEA3, 0x09173DD5, 0x0C7778CB, 0x0D4F0DE4, 0x0F244793, 0x0FFD5A9B, 0x1330B849, 0x19C61FF0, 0x1FD2919D, 0x208D0D9A, 0x237B176F, 0x2AB4CD4B, 0x3EA0ED54, 0x523E9F90, 0x5781FD31, 0x609EDB9D, 0x732F019A, 0x91B9E51C, 0x9750055C, 0x97AB98E3, 0xA9A2662E, 0xBB18DA74, 0xBEEAAE72, 0xC691F237, 0xD0213C2E, 0xD2AB3DC2, 0xE7B60742, 0xEB60AA47, 0xF9FD95F8,
     0x6040F615, 0xC5662312, 0x40488DB5, 0x4481A22E, 0x6037751B, 0x03C13C30, 0x23A47BF6, 0xBA48F888, 0x3C897D07, 0xC6F4ED7A, 0xACA07157, 0xAD1B41DC, 0x0AB44886,
+    0x05155CE2, 0xFFF69D53, 0x1599B445, 0x336EF8CF, 0x84E3C23C, 0xB461E2A9, 0xE1C96462, 0xEDD22F7C, 0xF7450DFF, 0xF8BA9A49, 0xF96D29E9,
     0xF3A1D91A, 0x393A2593, 0x0F00166C, 0x5C36247A, 0x68558998, 0x836059C3, 0x83BBF1DB, 0xD7409655, 0xEA11CC8C, 0xEF45CACE,
     0x1742961B, 0x3519B9F1, 0x4676A2C6,
     0xDC6F22DC,
@@ -1102,315 +1116,322 @@ inline constexpr Part kParts[] = {
     {0xA228DD7A, 218, 5, false, true, false, 74},  // fortune: Lower Hull
     {0xD4C4E6B3, 223, 3, false, true, false, 75},  // fortune: Hardtop
     {0x29D37C44, 226, 22, false, true, false, 76},  // fortune: Primary Decking
-    {0xA9F7760A, 248, 1, true, false, false, 77},  // fortune: Outside Ceiling Lights
-    {0x805D8F10, 249, 29, false, false, false, 80},  // seashark: Livery
-    {0x46268FEE, 278, 8, false, false, false, 81},  // seashark: Decals
-    {0x2B768E01, 286, 1, true, false, false, 82},  // seashark: Badges
-    {0x31168094, 287, 2, true, false, false, 83},  // seashark: Name & Number
-    {0x2D2757FB, 289, 10, false, true, false, 84},  // seashark: Primary Trim
-    {0xA00E9BB6, 299, 19, false, true, false, 85},  // seashark: Primary Fabric
-    {0xFF4FB4A6, 318, 1, true, false, true, 88},  // seaenchantress: Roof Attachments
-    {0xAC89920D, 319, 6, false, false, true, 89},  // seaenchantress: Deck Gear
-    {0x232D2B5F, 325, 1, true, false, true, 95},  // seaenchantress: Deck Extras
-    {0x805D8F10, 326, 5, true, false, false, 96},  // seaenchantress: Livery
-    {0x349B3AB8, 331, 4, false, true, false, 97},  // seaenchantress: Upper Hull
-    {0xEF0E2FA3, 335, 7, false, true, false, 98},  // seaenchantress: Upper Hull 2
-    {0xA228DD7A, 342, 5, false, true, false, 99},  // seaenchantress: Lower Hull
-    {0xA065F82A, 347, 14, false, true, false, 100},  // seaenchantress: Handrails
-    {0x29D37C44, 361, 22, false, true, false, 101},  // seaenchantress: Primary Decking
-    {0xB3D79042, 383, 13, false, true, false, 102},  // seaenchantress: Secondary Decking
-    {0x3B8F9DA8, 396, 10, false, false, false, 103},  // seaenchantress: Deck Lights
-    {0x707A6C65, 406, 5, true, false, true, 106},  // airgator: Roof Accessories
-    {0x9BBFB64C, 411, 3, true, false, true, 111},  // airgator: Body Kit
-    {0x1324C9DA, 414, 3, false, false, true, 114},  // airgator: Engine
-    {0xAC89920D, 417, 15, true, false, true, 117},  // airgator: Deck Gear
-    {0x232D2B5F, 432, 7, true, false, true, 132},  // airgator: Deck Extras
-    {0x805D8F10, 439, 13, false, false, false, 139},  // airgator: Livery
-    {0x46268FEE, 452, 10, false, false, false, 140},  // airgator: Decals
-    {0x36B46B15, 462, 9, false, true, false, 141},  // airgator: Secondary Trim
-    {0xA065F82A, 471, 14, false, true, false, 142},  // airgator: Handrails
-    {0x29D37C44, 485, 22, false, true, false, 143},  // airgator: Primary Decking
-    {0xA00E9BB6, 507, 19, false, true, false, 144},  // airgator: Primary Fabric
-    {0x32A87BF6, 526, 30, false, true, false, 145},  // airgator: Secondary Fabric
-    {0x59682587, 556, 2, false, true, false, 146},  // airgator: Seat Inserts
-    {0x55B394D5, 558, 10, false, true, false, 147},  // airgator: Rudder
-    {0x257F3440, 568, 7, false, true, false, 148},  // airgator: Engine Cage
-    {0x3CD412B5, 575, 8, false, true, false, 149},  // airgator: Propeller Color
-    {0x4BA8C802, 583, 1, true, false, false, 150},  // airgator: Auxiliary Lights
-    {0xFF4FB4A6, 584, 2, true, false, true, 153},  // dibnah: Roof Attachments
-    {0x707A6C65, 586, 1, true, false, true, 155},  // dibnah: Roof Accessories
-    {0xAC89920D, 587, 11, false, false, true, 156},  // dibnah: Deck Gear
-    {0x216993EA, 598, 4, false, false, true, 167},  // dibnah: Interior
-    {0x31168094, 602, 2, false, false, true, 171},  // dibnah: Name & Number
-    {0x349B3AB8, 604, 4, false, true, false, 173},  // dibnah: Upper Hull
-    {0xEF0E2FA3, 608, 7, false, true, false, 174},  // dibnah: Upper Hull 2
-    {0xA228DD7A, 615, 5, false, true, false, 175},  // dibnah: Lower Hull
-    {0xD4C4E6B3, 620, 3, false, true, false, 176},  // dibnah: Hardtop
-    {0x29D37C44, 623, 22, false, true, false, 177},  // dibnah: Primary Decking
-    {0xD56EB2A0, 645, 7, false, true, false, 178},  // dibnah: Instrument Panel
-    {0x9791C476, 652, 9, false, true, false, 179},  // dibnah: Interior Decor
-    {0x6F3BF3CB, 661, 6, false, true, false, 180},  // dibnah: Interior Decor 2
-    {0xE3285A0D, 667, 4, true, false, false, 181},  // dibnah: Cabin Lights
-    {0xA9F7760A, 671, 1, true, false, false, 182},  // dibnah: Outside Ceiling Lights
-    {0x805D8F10, 672, 6, false, false, false, 185},  // azure: Livery
-    {0x46268FEE, 678, 20, false, false, false, 186},  // azure: Decals
-    {0x086FAB61, 698, 1, true, false, false, 187},  // azure: Overlays
-    {0x2B768E01, 699, 1, true, false, false, 188},  // azure: Badges
-    {0x2D2757FB, 700, 10, false, true, false, 189},  // azure: Primary Trim
-    {0xA00E9BB6, 710, 19, false, true, false, 190},  // azure: Primary Fabric
-    {0xAC89920D, 729, 9, true, false, true, 193},  // marquis: Deck Gear
-    {0x31168094, 738, 3, false, false, true, 202},  // marquis: Name & Number
-    {0x349B3AB8, 741, 4, false, true, false, 205},  // marquis: Upper Hull
-    {0xEF0E2FA3, 745, 7, false, true, false, 206},  // marquis: Upper Hull 2
-    {0xA228DD7A, 752, 5, false, true, false, 207},  // marquis: Lower Hull
-    {0x29D37C44, 757, 22, false, true, false, 208},  // marquis: Primary Decking
-    {0xD56EB2A0, 779, 7, false, true, false, 209},  // marquis: Instrument Panel
-    {0x4BA8C802, 786, 1, true, false, false, 210},  // marquis: Auxiliary Lights
-    {0xF3B1D1AB, 787, 3, true, false, false, 211},  // marquis: Cabin Accent Lights
-    {0xFF4FB4A6, 790, 1, true, false, true, 214},  // flatdeck: Roof Attachments
-    {0x9BBFB64C, 791, 1, true, false, true, 215},  // flatdeck: Body Kit
-    {0x232D2B5F, 792, 6, false, false, true, 216},  // flatdeck: Deck Extras
-    {0xEF0E2FA3, 798, 7, false, true, false, 222},  // flatdeck: Upper Hull 2
-    {0xA228DD7A, 805, 5, false, true, false, 223},  // flatdeck: Lower Hull
-    {0x4BA8C802, 810, 1, true, false, false, 224},  // flatdeck: Auxiliary Lights
-    {0xBC96A7E5, 811, 2, true, false, true, 227},  // dinghy: Roof
-    {0xBE7E6E4D, 813, 1, true, false, true, 229},  // dinghy: Outboards
-    {0xAC89920D, 814, 9, true, false, true, 230},  // dinghy: Deck Gear
-    {0x2B768E01, 823, 1, true, false, false, 239},  // dinghy: Badges
-    {0x39352203, 824, 18, false, false, false, 240},  // dinghy: Outboard Stickers
-    {0x349B3AB8, 842, 4, false, true, false, 241},  // dinghy: Upper Hull
-    {0xA228DD7A, 846, 5, false, true, false, 242},  // dinghy: Lower Hull
-    {0xA065F82A, 851, 14, false, true, false, 243},  // dinghy: Handrails
-    {0xA00E9BB6, 865, 19, false, true, false, 244},  // dinghy: Primary Fabric
-    {0x7B77A566, 884, 13, false, true, false, 245},  // dinghy: Engine Casing
-    {0xBC96A7E5, 897, 2, true, false, true, 248},  // skivvy: Roof
-    {0xFF4FB4A6, 899, 1, true, false, true, 250},  // skivvy: Roof Attachments
-    {0xBE7E6E4D, 900, 3, false, false, true, 251},  // skivvy: Outboards
-    {0xAC89920D, 903, 14, true, false, true, 254},  // skivvy: Deck Gear
-    {0x805D8F10, 917, 35, false, false, false, 268},  // skivvy: Livery
-    {0x39352203, 952, 18, false, false, false, 269},  // skivvy: Outboard Stickers
-    {0x31168094, 970, 2, false, false, false, 270},  // skivvy: Name & Number
-    {0xD4C4E6B3, 972, 3, true, true, false, 271},  // skivvy: Hardtop
-    {0xA00E9BB6, 975, 19, false, true, false, 272},  // skivvy: Primary Fabric
-    {0x9783690B, 994, 4, false, true, false, 273},  // skivvy: Interior Hull 2
-    {0x7B77A566, 998, 13, true, true, false, 274},  // skivvy: Engine Casing
-    {0x4BA8C802, 1011, 1, true, false, false, 275},  // skivvy: Auxiliary Lights
-    {0x3B8F9DA8, 1012, 10, true, false, false, 276},  // skivvy: Deck Lights
-    {0xBC96A7E5, 1022, 6, false, false, true, 280},  // tao: Roof
-    {0xAC89920D, 1028, 17, true, false, true, 286},  // tao: Deck Gear
-    {0x8D608FF1, 1045, 1, true, false, true, 303},  // tao: Towing
-    {0x805D8F10, 1046, 9, false, false, false, 304},  // tao: Livery
-    {0x46268FEE, 1055, 2, false, false, false, 305},  // tao: Decals
-    {0x31168094, 1057, 1, true, false, true, 306},  // tao: Name & Number
-    {0xAB67274F, 1058, 4, true, true, false, 307},  // tao: Canopy
-    {0x1966440B, 1062, 3, true, true, false, 308},  // tao: Soft Top
-    {0xA00E9BB6, 1065, 19, false, true, false, 309},  // tao: Primary Fabric
-    {0x32A87BF6, 1084, 30, false, true, false, 310},  // tao: Secondary Fabric
-    {0xB60B7D76, 1114, 2, false, true, false, 311},  // tao: Upholstery
-    {0x72C8FC3A, 1116, 15, false, true, false, 312},  // tao: Dashboard
-    {0x9783690B, 1131, 4, false, true, false, 313},  // tao: Interior Hull 2
-    {0x3B8F9DA8, 1135, 8, true, false, false, 314},  // tao: Deck Lights
-    {0xFF4FB4A6, 1143, 1, true, false, true, 317},  // torlan: Roof Attachments
-    {0x707A6C65, 1144, 2, false, false, true, 318},  // torlan: Roof Accessories
-    {0xAC89920D, 1146, 12, true, false, true, 320},  // torlan: Deck Gear
-    {0x216993EA, 1158, 1, true, false, true, 332},  // torlan: Interior
-    {0x805D8F10, 1159, 1, true, false, false, 333},  // torlan: Livery
-    {0x31168094, 1160, 1, true, false, true, 334},  // torlan: Name & Number
-    {0x349B3AB8, 1161, 4, false, true, false, 335},  // torlan: Upper Hull
-    {0xEF0E2FA3, 1165, 7, false, true, false, 336},  // torlan: Upper Hull 2
-    {0xF7474015, 1172, 3, false, true, false, 337},  // torlan: Upper Hull 3
-    {0xA228DD7A, 1175, 5, false, true, false, 338},  // torlan: Lower Hull
-    {0x29D37C44, 1180, 22, false, true, false, 339},  // torlan: Primary Decking
-    {0xCD9DE464, 1202, 11, true, false, false, 340},  // torlan: Underglow
-    {0xE3285A0D, 1213, 4, true, false, false, 341},  // torlan: Cabin Lights
-    {0xF3B1D1AB, 1217, 3, true, false, false, 342},  // torlan: Cabin Accent Lights
-    {0xB2B56355, 1220, 1, true, false, false, 343},  // torlan: Outside Accent Lights
-    {0xBE7E6E4D, 1221, 1, true, false, true, 346},  // nepa: Outboards
-    {0xAC89920D, 1222, 6, true, false, true, 347},  // nepa: Deck Gear
-    {0x2B768E01, 1228, 1, true, false, false, 353},  // nepa: Badges
-    {0x39352203, 1229, 18, false, false, false, 354},  // nepa: Outboard Stickers
-    {0xA228DD7A, 1247, 5, false, true, false, 355},  // nepa: Lower Hull
-    {0xD4C4E6B3, 1252, 3, false, true, false, 356},  // nepa: Hardtop
-    {0xA065F82A, 1255, 14, false, true, false, 357},  // nepa: Handrails
-    {0x29D37C44, 1269, 22, false, true, false, 358},  // nepa: Primary Decking
-    {0xA00E9BB6, 1291, 19, false, true, false, 359},  // nepa: Primary Fabric
-    {0x32A87BF6, 1310, 30, false, true, false, 360},  // nepa: Secondary Fabric
-    {0x7B77A566, 1340, 13, false, true, false, 361},  // nepa: Engine Casing
-    {0x41727B85, 1353, 7, false, true, false, 362},  // nepa: Casing Detail
-    {0xE1E4BC6B, 1360, 9, false, true, false, 363},  // nepa: Casing Detail 3
-    {0x3B8F9DA8, 1369, 10, true, false, false, 364},  // nepa: Deck Lights
-    {0xF3B1D1AB, 1379, 3, true, false, false, 365},  // nepa: Cabin Accent Lights
-    {0xFF4FB4A6, 1382, 1, true, false, true, 369},  // hemming: Roof Attachments
-    {0x6DDF749B, 1383, 2, true, false, true, 370},  // hemming: Kits
-    {0xAC89920D, 1385, 16, false, false, true, 372},  // hemming: Deck Gear
-    {0x232D2B5F, 1401, 2, true, false, true, 388},  // hemming: Deck Extras
-    {0x805D8F10, 1403, 2, true, false, false, 390},  // hemming: Livery
-    {0x31168094, 1405, 3, false, false, true, 391},  // hemming: Name & Number
-    {0x253270AB, 1408, 1, true, false, true, 396},  // seacab: Roof Lights
-    {0x9BBFB64C, 1409, 1, true, false, true, 397},  // seacab: Body Kit
-    {0xBE7E6E4D, 1410, 1, true, false, true, 398},  // seacab: Outboards
-    {0x805D8F10, 1411, 16, false, false, false, 399},  // seacab: Livery
-    {0x39352203, 1427, 18, false, false, false, 400},  // seacab: Outboard Stickers
-    {0x31168094, 1445, 2, false, false, false, 401},  // seacab: Name & Number
-    {0x349B3AB8, 1447, 4, false, true, false, 402},  // seacab: Upper Hull
-    {0xEF0E2FA3, 1451, 7, false, true, false, 403},  // seacab: Upper Hull 2
-    {0xA228DD7A, 1458, 5, false, true, false, 404},  // seacab: Lower Hull
-    {0xD4C4E6B3, 1463, 3, false, true, false, 405},  // seacab: Hardtop
-    {0xA065F82A, 1466, 14, false, true, false, 406},  // seacab: Handrails
-    {0x29D37C44, 1480, 22, false, true, false, 407},  // seacab: Primary Decking
-    {0x7B77A566, 1502, 13, false, true, false, 408},  // seacab: Engine Casing
-    {0xFF4FB4A6, 1515, 1, true, false, true, 410},  // rhode: Roof Attachments
-    {0x707A6C65, 1516, 1, true, false, true, 411},  // rhode: Roof Accessories
-    {0xBE7E6E4D, 1517, 1, true, false, true, 412},  // rhode: Outboards
-    {0xAC89920D, 1518, 16, false, false, true, 413},  // rhode: Deck Gear
-    {0xEE6777A4, 1534, 3, false, false, true, 429},  // rhode: Aerials
-    {0x805D8F10, 1537, 16, false, false, false, 432},  // rhode: Livery
-    {0x46268FEE, 1553, 5, false, false, false, 433},  // rhode: Decals
-    {0x39352203, 1558, 18, false, false, false, 434},  // rhode: Outboard Stickers
-    {0x31168094, 1576, 3, false, false, false, 435},  // rhode: Name & Number
-    {0xA00E9BB6, 1579, 19, false, true, false, 436},  // rhode: Primary Fabric
-    {0x32A87BF6, 1598, 30, false, true, false, 437},  // rhode: Secondary Fabric
-    {0xB60B7D76, 1628, 8, false, true, false, 438},  // rhode: Upholstery
-    {0x9783690B, 1636, 4, false, true, false, 439},  // rhode: Interior Hull 2
-    {0x41727B85, 1640, 7, false, true, false, 440},  // rhode: Casing Detail
-    {0x4BA8C802, 1647, 1, true, false, false, 441},  // rhode: Auxiliary Lights
-    {0x04266861, 1648, 5, true, false, false, 442},  // rhode: Deck Accent Lights
-    {0x960A3BB8, 1653, 3, true, false, false, 443},  // rhode: Deck Ceiling Lights
-    {0xFF4FB4A6, 1656, 1, true, false, true, 447},  // shasa: Roof Attachments
-    {0xAC89920D, 1657, 10, true, false, true, 448},  // shasa: Deck Gear
-    {0x232D2B5F, 1667, 1, true, false, true, 458},  // shasa: Deck Extras
-    {0x46268FEE, 1668, 3, false, false, false, 459},  // shasa: Decals
-    {0x31168094, 1671, 1, true, false, false, 460},  // shasa: Name & Number
-    {0x29D37C44, 1672, 22, false, true, false, 461},  // shasa: Primary Decking
-    {0xA00E9BB6, 1694, 19, false, true, false, 462},  // shasa: Primary Fabric
-    {0x32A87BF6, 1713, 30, false, true, false, 463},  // shasa: Secondary Fabric
-    {0x72C8FC3A, 1743, 15, false, true, false, 464},  // shasa: Dashboard
-    {0x6F3BF3CB, 1758, 6, false, true, false, 465},  // shasa: Interior Decor 2
-    {0xCD9DE464, 1764, 11, true, false, false, 466},  // shasa: Underglow
-    {0xE3285A0D, 1775, 4, true, false, false, 467},  // shasa: Cabin Lights
-    {0x04266861, 1779, 5, true, false, false, 468},  // shasa: Deck Accent Lights
-    {0xFF4FB4A6, 1784, 1, true, false, true, 470},  // cretacean: Roof Attachments
-    {0xAC89920D, 1785, 9, false, false, true, 471},  // cretacean: Deck Gear
-    {0x9233BA5E, 1794, 2, true, false, true, 480},  // cretacean: Aerial Mounts
-    {0x31168094, 1796, 3, false, false, true, 482},  // cretacean: Name & Number
-    {0x349B3AB8, 1799, 4, false, true, false, 485},  // cretacean: Upper Hull
-    {0xEF0E2FA3, 1803, 7, false, true, false, 486},  // cretacean: Upper Hull 2
-    {0xF7474015, 1810, 3, false, true, false, 487},  // cretacean: Upper Hull 3
-    {0xA228DD7A, 1813, 5, false, true, false, 488},  // cretacean: Lower Hull
-    {0xD4C4E6B3, 1818, 3, false, true, false, 489},  // cretacean: Hardtop
-    {0x29D37C44, 1821, 22, false, true, false, 490},  // cretacean: Primary Decking
-    {0x4BA8C802, 1843, 1, true, false, false, 491},  // cretacean: Auxiliary Lights
-    {0xA9F7760A, 1844, 1, true, false, false, 492},  // cretacean: Outside Ceiling Lights
-    {0xBE7E6E4D, 1845, 3, false, false, true, 495},  // clarion: Outboards
-    {0xAC89920D, 1848, 6, true, false, true, 498},  // clarion: Deck Gear
-    {0x8D608FF1, 1854, 1, true, false, true, 504},  // clarion: Towing
-    {0x46268FEE, 1855, 19, true, false, false, 505},  // clarion: Decals
-    {0x39352203, 1874, 18, false, false, false, 506},  // clarion: Outboard Stickers
-    {0x31168094, 1892, 2, false, false, false, 507},  // clarion: Name & Number
-    {0xA00E9BB6, 1894, 19, false, true, false, 508},  // clarion: Primary Fabric
-    {0x32A87BF6, 1913, 30, false, true, false, 509},  // clarion: Secondary Fabric
-    {0x7EB78BC5, 1943, 25, true, true, false, 510},  // clarion: Third Fabric
-    {0xB60B7D76, 1968, 8, false, true, false, 511},  // clarion: Upholstery
-    {0x59682587, 1976, 2, false, true, false, 512},  // clarion: Seat Inserts
-    {0x5D32DCEC, 1978, 6, false, true, false, 513},  // clarion: Seat Backs
-    {0x8A6E4EE1, 1984, 3, false, true, false, 514},  // clarion: Interior Hull
-    {0x9783690B, 1987, 4, false, true, false, 515},  // clarion: Interior Hull 2
-    {0x7B77A566, 1991, 13, false, true, false, 516},  // clarion: Engine Casing
-    {0x41727B85, 2004, 7, true, true, false, 517},  // clarion: Casing Detail
-    {0xE1E4BC6B, 2011, 9, true, true, false, 518},  // clarion: Casing Detail 3
-    {0xCD9DE464, 2020, 11, true, false, false, 519},  // clarion: Underglow
-    {0x04266861, 2031, 5, true, false, false, 520},  // clarion: Deck Accent Lights
-    {0xFF4FB4A6, 2036, 1, true, false, true, 522},  // calder: Roof Attachments
-    {0xAC89920D, 2037, 15, true, false, true, 523},  // calder: Deck Gear
-    {0x216993EA, 2052, 5, false, false, true, 538},  // calder: Interior
-    {0x2B768E01, 2057, 1, true, false, false, 543},  // calder: Badges
-    {0x31168094, 2058, 2, false, false, true, 544},  // calder: Name & Number
-    {0x349B3AB8, 2060, 4, false, true, false, 546},  // calder: Upper Hull
-    {0xEF0E2FA3, 2064, 7, false, true, false, 547},  // calder: Upper Hull 2
-    {0xF7474015, 2071, 3, false, true, false, 548},  // calder: Upper Hull 3
-    {0xA228DD7A, 2074, 5, false, true, false, 549},  // calder: Lower Hull
-    {0xD4C4E6B3, 2079, 3, false, true, false, 550},  // calder: Hardtop
-    {0xA065F82A, 2082, 14, false, true, false, 551},  // calder: Handrails
-    {0x29D37C44, 2096, 22, false, true, false, 552},  // calder: Primary Decking
-    {0xCD9DE464, 2118, 11, true, false, false, 553},  // calder: Underglow
-    {0x805D8F10, 2129, 8, false, false, false, 557},  // sedna: Livery
-    {0x46268FEE, 2137, 4, false, false, false, 558},  // sedna: Decals
-    {0x086FAB61, 2141, 1, true, false, false, 559},  // sedna: Overlays
-    {0x31168094, 2142, 1, true, false, false, 560},  // sedna: Name & Number
-    {0x2D2757FB, 2143, 10, false, true, false, 561},  // sedna: Primary Trim
-    {0xA00E9BB6, 2153, 19, false, true, false, 562},  // sedna: Primary Fabric
-    {0xFF4FB4A6, 2172, 1, true, false, true, 564},  // yakuruna: Roof Attachments
-    {0xAC89920D, 2173, 14, true, false, true, 565},  // yakuruna: Deck Gear
-    {0x216993EA, 2187, 3, false, false, true, 579},  // yakuruna: Interior
-    {0xD628C6AD, 2190, 1, true, false, true, 582},  // yakuruna: Interior Accessories
-    {0x31168094, 2191, 3, false, false, true, 583},  // yakuruna: Name & Number
-    {0x349B3AB8, 2194, 4, false, true, false, 586},  // yakuruna: Upper Hull
-    {0xEF0E2FA3, 2198, 7, false, true, false, 587},  // yakuruna: Upper Hull 2
-    {0xA228DD7A, 2205, 5, false, true, false, 588},  // yakuruna: Lower Hull
-    {0x29D37C44, 2210, 22, false, true, false, 589},  // yakuruna: Primary Decking
-    {0xD56EB2A0, 2232, 7, false, true, false, 590},  // yakuruna: Instrument Panel
-    {0xCD9DE464, 2239, 11, true, false, false, 591},  // yakuruna: Underglow
-    {0xA9F7760A, 2250, 1, true, false, false, 592},  // yakuruna: Outside Ceiling Lights
-    {0xFF4FB4A6, 2251, 1, true, false, true, 595},  // pontoon: Roof Attachments
-    {0x9BBFB64C, 2252, 1, true, false, true, 596},  // pontoon: Body Kit
-    {0x6DDF749B, 2253, 1, true, false, true, 597},  // pontoon: Kits
-    {0xF7DF3BD4, 2254, 2, true, false, true, 598},  // pontoon: Grille
-    {0xAC89920D, 2256, 3, true, false, true, 600},  // pontoon: Deck Gear
-    {0x232D2B5F, 2259, 4, true, false, true, 603},  // pontoon: Deck Extras
-    {0x6AA21B5A, 2263, 1, true, false, false, 607},  // pontoon: Accessory Livery
-    {0x349B3AB8, 2264, 4, false, true, false, 608},  // pontoon: Upper Hull
-    {0xEF0E2FA3, 2268, 7, false, true, false, 609},  // pontoon: Upper Hull 2
-    {0xF7474015, 2275, 3, false, true, false, 610},  // pontoon: Upper Hull 3
-    {0xA228DD7A, 2278, 5, false, true, false, 611},  // pontoon: Lower Hull
-    {0xD4C4E6B3, 2283, 3, false, true, false, 612},  // pontoon: Hardtop
-    {0x4BA8C802, 2286, 1, true, false, false, 613},  // pontoon: Auxiliary Lights
-    {0xBC96A7E5, 2287, 2, true, false, true, 616},  // bombora: Roof
-    {0x9BBFB64C, 2289, 1, true, false, true, 618},  // bombora: Body Kit
-    {0xBE7E6E4D, 2290, 3, false, false, true, 619},  // bombora: Outboards
-    {0xAC89920D, 2293, 20, true, false, true, 622},  // bombora: Deck Gear
-    {0x1E614435, 2313, 5, true, false, true, 642},  // bombora: Front Lights
-    {0x805D8F10, 2318, 17, false, false, false, 647},  // bombora: Livery
-    {0x46268FEE, 2335, 4, false, false, false, 648},  // bombora: Decals
-    {0xF665AA7A, 2339, 1, true, false, false, 649},  // bombora: Hull Stickers
-    {0x39352203, 2340, 18, false, false, false, 650},  // bombora: Outboard Stickers
-    {0x31168094, 2358, 1, true, false, true, 651},  // bombora: Name & Number
-    {0xA00E9BB6, 2359, 19, false, true, false, 652},  // bombora: Primary Fabric
-    {0x32A87BF6, 2378, 30, false, true, false, 653},  // bombora: Secondary Fabric
-    {0x7B77A566, 2408, 13, false, true, false, 654},  // bombora: Engine Casing
-    {0x3B8F9DA8, 2421, 10, true, false, false, 655},  // bombora: Deck Lights
-    {0xBE7E6E4D, 2431, 3, false, false, true, 657},  // blade500: Outboards
-    {0x232D2B5F, 2434, 1, true, false, true, 660},  // blade500: Deck Extras
-    {0x805D8F10, 2435, 11, false, false, false, 661},  // blade500: Livery
-    {0x46268FEE, 2446, 3, true, false, false, 662},  // blade500: Decals
-    {0x2B768E01, 2449, 2, false, false, false, 663},  // blade500: Badges
-    {0x39352203, 2451, 18, false, false, false, 664},  // blade500: Outboard Stickers
-    {0x31168094, 2469, 2, true, false, false, 665},  // blade500: Name & Number
-    {0xA00E9BB6, 2471, 19, false, true, false, 666},  // blade500: Primary Fabric
-    {0x32A87BF6, 2490, 30, false, true, false, 667},  // blade500: Secondary Fabric
-    {0x7EB78BC5, 2520, 25, true, true, false, 668},  // blade500: Third Fabric
-    {0x5D32DCEC, 2545, 6, false, true, false, 669},  // blade500: Seat Backs
-    {0x72C8FC3A, 2551, 15, false, true, false, 670},  // blade500: Dashboard
-    {0x8A6E4EE1, 2566, 3, false, true, false, 671},  // blade500: Interior Hull
-    {0x3B8F9DA8, 2569, 10, true, false, false, 672},  // blade500: Deck Lights
-    {0xBC96A7E5, 2579, 3, true, false, true, 675},  // lurepredator: Roof
-    {0xFF4FB4A6, 2582, 1, true, false, true, 678},  // lurepredator: Roof Attachments
-    {0x253270AB, 2583, 2, true, false, true, 679},  // lurepredator: Roof Lights
-    {0xBE7E6E4D, 2585, 4, false, false, true, 681},  // lurepredator: Outboards
-    {0xAC89920D, 2589, 18, true, false, true, 685},  // lurepredator: Deck Gear
-    {0x805D8F10, 2607, 23, false, false, false, 703},  // lurepredator: Livery
-    {0x39352203, 2630, 18, false, false, false, 704},  // lurepredator: Outboard Stickers
-    {0x31168094, 2648, 4, false, false, false, 705},  // lurepredator: Name & Number
-    {0xD4C4E6B3, 2652, 3, true, true, false, 706},  // lurepredator: Hardtop
-    {0xDD2C2B3B, 2655, 8, false, true, false, 707},  // lurepredator: Bumper Strip
-    {0xA00E9BB6, 2663, 19, false, true, false, 708},  // lurepredator: Primary Fabric
-    {0x59682587, 2682, 2, false, true, false, 709},  // lurepredator: Seat Inserts
-    {0x36CEDDE9, 2684, 9, false, true, false, 710},  // lurepredator: Seat Centers
-    {0x7B77A566, 2693, 13, false, true, false, 711},  // lurepredator: Engine Casing
-    {0x41727B85, 2706, 7, false, true, false, 712},  // lurepredator: Casing Detail
-    {0xE1E4BC6B, 2713, 9, false, true, false, 713},  // lurepredator: Casing Detail 3
-    {0xCD9DE464, 2722, 11, true, false, false, 714},  // lurepredator: Underglow
-    {0x4BA8C802, 2733, 1, true, false, false, 715},  // lurepredator: Auxiliary Lights
-    {0x04266861, 2734, 5, true, false, false, 716},  // lurepredator: Deck Accent Lights
+    {0x805D8F10, 248, 29, false, false, false, 79},  // seashark: Livery
+    {0x46268FEE, 277, 8, false, false, false, 80},  // seashark: Decals
+    {0x2B768E01, 285, 1, true, false, false, 81},  // seashark: Badges
+    {0x31168094, 286, 2, true, false, false, 82},  // seashark: Name & Number
+    {0x2D2757FB, 288, 10, false, true, false, 83},  // seashark: Primary Trim
+    {0xA00E9BB6, 298, 19, false, true, false, 84},  // seashark: Primary Fabric
+    {0xFF4FB4A6, 317, 1, true, false, true, 87},  // seaenchantress: Roof Attachments
+    {0xAC89920D, 318, 6, false, false, true, 88},  // seaenchantress: Deck Gear
+    {0x232D2B5F, 324, 1, true, false, true, 94},  // seaenchantress: Deck Extras
+    {0x805D8F10, 325, 5, true, false, false, 95},  // seaenchantress: Livery
+    {0x349B3AB8, 330, 4, false, true, false, 96},  // seaenchantress: Upper Hull
+    {0xEF0E2FA3, 334, 7, false, true, false, 97},  // seaenchantress: Upper Hull 2
+    {0xA228DD7A, 341, 5, false, true, false, 98},  // seaenchantress: Lower Hull
+    {0xA065F82A, 346, 14, false, true, false, 99},  // seaenchantress: Handrails
+    {0x29D37C44, 360, 22, false, true, false, 100},  // seaenchantress: Primary Decking
+    {0xB3D79042, 382, 13, false, true, false, 101},  // seaenchantress: Secondary Decking
+    {0x3B8F9DA8, 395, 10, false, false, false, 102},  // seaenchantress: Deck Lights
+    {0xE3285A0D, 405, 4, true, false, false, 103},  // seaenchantress: Cabin Lights
+    {0x707A6C65, 409, 5, true, false, true, 106},  // airgator: Roof Accessories
+    {0x9BBFB64C, 414, 3, true, false, true, 111},  // airgator: Body Kit
+    {0x1324C9DA, 417, 3, false, false, true, 114},  // airgator: Engine
+    {0xAC89920D, 420, 15, true, false, true, 117},  // airgator: Deck Gear
+    {0x232D2B5F, 435, 7, true, false, true, 132},  // airgator: Deck Extras
+    {0x805D8F10, 442, 13, false, false, false, 139},  // airgator: Livery
+    {0x46268FEE, 455, 10, false, false, false, 140},  // airgator: Decals
+    {0x36B46B15, 465, 9, false, true, false, 141},  // airgator: Secondary Trim
+    {0xA065F82A, 474, 14, false, true, false, 142},  // airgator: Handrails
+    {0x29D37C44, 488, 22, false, true, false, 143},  // airgator: Primary Decking
+    {0xA00E9BB6, 510, 19, false, true, false, 144},  // airgator: Primary Fabric
+    {0x32A87BF6, 529, 30, false, true, false, 145},  // airgator: Secondary Fabric
+    {0x59682587, 559, 2, false, true, false, 146},  // airgator: Seat Inserts
+    {0x55B394D5, 561, 10, false, true, false, 147},  // airgator: Rudder
+    {0x257F3440, 571, 7, false, true, false, 148},  // airgator: Engine Cage
+    {0x3CD412B5, 578, 8, false, true, false, 149},  // airgator: Propeller Color
+    {0x4BA8C802, 586, 1, true, false, false, 150},  // airgator: Auxiliary Lights
+    {0xFF4FB4A6, 587, 2, true, false, true, 153},  // dibnah: Roof Attachments
+    {0x707A6C65, 589, 1, true, false, true, 155},  // dibnah: Roof Accessories
+    {0xAC89920D, 590, 11, false, false, true, 156},  // dibnah: Deck Gear
+    {0x216993EA, 601, 4, false, false, true, 167},  // dibnah: Interior
+    {0x31168094, 605, 2, false, false, true, 171},  // dibnah: Name & Number
+    {0x349B3AB8, 607, 4, false, true, false, 173},  // dibnah: Upper Hull
+    {0xEF0E2FA3, 611, 7, false, true, false, 174},  // dibnah: Upper Hull 2
+    {0xA228DD7A, 618, 5, false, true, false, 175},  // dibnah: Lower Hull
+    {0xD4C4E6B3, 623, 3, false, true, false, 176},  // dibnah: Hardtop
+    {0x29D37C44, 626, 22, false, true, false, 177},  // dibnah: Primary Decking
+    {0xD56EB2A0, 648, 7, false, true, false, 178},  // dibnah: Instrument Panel
+    {0x9791C476, 655, 9, false, true, false, 179},  // dibnah: Interior Decor
+    {0x6F3BF3CB, 664, 6, false, true, false, 180},  // dibnah: Interior Decor 2
+    {0xE3285A0D, 670, 4, true, false, false, 181},  // dibnah: Cabin Lights
+    {0xA9F7760A, 674, 1, true, false, false, 182},  // dibnah: Outside Ceiling Lights
+    {0x805D8F10, 675, 6, false, false, false, 185},  // azure: Livery
+    {0x46268FEE, 681, 20, false, false, false, 186},  // azure: Decals
+    {0x086FAB61, 701, 1, true, false, false, 187},  // azure: Overlays
+    {0x2B768E01, 702, 1, true, false, false, 188},  // azure: Badges
+    {0x2D2757FB, 703, 10, false, true, false, 189},  // azure: Primary Trim
+    {0xA00E9BB6, 713, 19, false, true, false, 190},  // azure: Primary Fabric
+    {0xAC89920D, 732, 9, true, false, true, 193},  // marquis: Deck Gear
+    {0x31168094, 741, 3, false, false, true, 202},  // marquis: Name & Number
+    {0x349B3AB8, 744, 4, false, true, false, 205},  // marquis: Upper Hull
+    {0xEF0E2FA3, 748, 7, false, true, false, 206},  // marquis: Upper Hull 2
+    {0xA228DD7A, 755, 5, false, true, false, 207},  // marquis: Lower Hull
+    {0x29D37C44, 760, 22, false, true, false, 208},  // marquis: Primary Decking
+    {0xD56EB2A0, 782, 7, false, true, false, 209},  // marquis: Instrument Panel
+    {0x4BA8C802, 789, 1, true, false, false, 210},  // marquis: Auxiliary Lights
+    {0xF3B1D1AB, 790, 3, true, false, false, 211},  // marquis: Cabin Accent Lights
+    {0xFF4FB4A6, 793, 1, true, false, true, 214},  // flatdeck: Roof Attachments
+    {0x9BBFB64C, 794, 1, true, false, true, 215},  // flatdeck: Body Kit
+    {0x232D2B5F, 795, 6, false, false, true, 216},  // flatdeck: Deck Extras
+    {0xEF0E2FA3, 801, 7, false, true, false, 222},  // flatdeck: Upper Hull 2
+    {0xA228DD7A, 808, 5, false, true, false, 223},  // flatdeck: Lower Hull
+    {0x4BA8C802, 813, 1, true, false, false, 224},  // flatdeck: Auxiliary Lights
+    {0xBC96A7E5, 814, 2, true, false, true, 227},  // dinghy: Roof
+    {0xBE7E6E4D, 816, 1, true, false, true, 229},  // dinghy: Outboards
+    {0xAC89920D, 817, 9, true, false, true, 230},  // dinghy: Deck Gear
+    {0x2B768E01, 826, 1, true, false, false, 239},  // dinghy: Badges
+    {0x39352203, 827, 18, false, false, false, 240},  // dinghy: Outboard Stickers
+    {0x349B3AB8, 845, 4, false, true, false, 241},  // dinghy: Upper Hull
+    {0xA228DD7A, 849, 5, false, true, false, 242},  // dinghy: Lower Hull
+    {0xA065F82A, 854, 14, false, true, false, 243},  // dinghy: Handrails
+    {0xA00E9BB6, 868, 19, false, true, false, 244},  // dinghy: Primary Fabric
+    {0x7B77A566, 887, 13, false, true, false, 245},  // dinghy: Engine Casing
+    {0xBC96A7E5, 900, 2, true, false, true, 248},  // skivvy: Roof
+    {0xFF4FB4A6, 902, 1, true, false, true, 250},  // skivvy: Roof Attachments
+    {0xBE7E6E4D, 903, 3, false, false, true, 251},  // skivvy: Outboards
+    {0xAC89920D, 906, 14, true, false, true, 254},  // skivvy: Deck Gear
+    {0x805D8F10, 920, 35, false, false, false, 268},  // skivvy: Livery
+    {0x39352203, 955, 18, false, false, false, 269},  // skivvy: Outboard Stickers
+    {0x31168094, 973, 2, false, false, false, 270},  // skivvy: Name & Number
+    {0xD4C4E6B3, 975, 3, true, true, false, 271},  // skivvy: Hardtop
+    {0xA00E9BB6, 978, 19, false, true, false, 272},  // skivvy: Primary Fabric
+    {0x9783690B, 997, 4, false, true, false, 273},  // skivvy: Interior Hull 2
+    {0x7B77A566, 1001, 13, true, true, false, 274},  // skivvy: Engine Casing
+    {0xCD9DE464, 1014, 11, false, false, false, 275},  // skivvy: Underglow
+    {0x4BA8C802, 1025, 1, true, false, false, 276},  // skivvy: Auxiliary Lights
+    {0x3B8F9DA8, 1026, 10, true, false, false, 277},  // skivvy: Deck Lights
+    {0xBC96A7E5, 1036, 6, false, false, true, 281},  // tao: Roof
+    {0xAC89920D, 1042, 17, true, false, true, 287},  // tao: Deck Gear
+    {0x8D608FF1, 1059, 1, true, false, true, 304},  // tao: Towing
+    {0x805D8F10, 1060, 9, false, false, false, 305},  // tao: Livery
+    {0x46268FEE, 1069, 2, false, false, false, 306},  // tao: Decals
+    {0x31168094, 1071, 1, true, false, true, 307},  // tao: Name & Number
+    {0xAB67274F, 1072, 4, true, true, false, 308},  // tao: Canopy
+    {0x1966440B, 1076, 3, true, true, false, 309},  // tao: Soft Top
+    {0xA00E9BB6, 1079, 19, false, true, false, 310},  // tao: Primary Fabric
+    {0x32A87BF6, 1098, 30, false, true, false, 311},  // tao: Secondary Fabric
+    {0xB60B7D76, 1128, 2, false, true, false, 312},  // tao: Upholstery
+    {0x72C8FC3A, 1130, 15, false, true, false, 313},  // tao: Dashboard
+    {0x9783690B, 1145, 4, false, true, false, 314},  // tao: Interior Hull 2
+    {0x3B8F9DA8, 1149, 10, true, false, false, 315},  // tao: Deck Lights
+    {0xFF4FB4A6, 1159, 1, true, false, true, 318},  // torlan: Roof Attachments
+    {0x707A6C65, 1160, 2, false, false, true, 319},  // torlan: Roof Accessories
+    {0xAC89920D, 1162, 12, true, false, true, 321},  // torlan: Deck Gear
+    {0x216993EA, 1174, 1, true, false, true, 333},  // torlan: Interior
+    {0x805D8F10, 1175, 1, true, false, false, 334},  // torlan: Livery
+    {0x31168094, 1176, 1, true, false, true, 335},  // torlan: Name & Number
+    {0x349B3AB8, 1177, 4, false, true, false, 336},  // torlan: Upper Hull
+    {0xEF0E2FA3, 1181, 7, false, true, false, 337},  // torlan: Upper Hull 2
+    {0xF7474015, 1188, 3, false, true, false, 338},  // torlan: Upper Hull 3
+    {0xA228DD7A, 1191, 5, false, true, false, 339},  // torlan: Lower Hull
+    {0x29D37C44, 1196, 22, false, true, false, 340},  // torlan: Primary Decking
+    {0xCD9DE464, 1218, 11, true, false, false, 341},  // torlan: Underglow
+    {0xE3285A0D, 1229, 4, true, false, false, 342},  // torlan: Cabin Lights
+    {0xF3B1D1AB, 1233, 3, true, false, false, 343},  // torlan: Cabin Accent Lights
+    {0xB2B56355, 1236, 1, true, false, false, 344},  // torlan: Outside Accent Lights
+    {0xBE7E6E4D, 1237, 1, true, false, true, 347},  // nepa: Outboards
+    {0xAC89920D, 1238, 6, true, false, true, 348},  // nepa: Deck Gear
+    {0x2B768E01, 1244, 1, true, false, false, 354},  // nepa: Badges
+    {0x39352203, 1245, 18, false, false, false, 355},  // nepa: Outboard Stickers
+    {0xA228DD7A, 1263, 5, false, true, false, 356},  // nepa: Lower Hull
+    {0xD4C4E6B3, 1268, 3, false, true, false, 357},  // nepa: Hardtop
+    {0xA065F82A, 1271, 14, false, true, false, 358},  // nepa: Handrails
+    {0x29D37C44, 1285, 22, false, true, false, 359},  // nepa: Primary Decking
+    {0xA00E9BB6, 1307, 19, false, true, false, 360},  // nepa: Primary Fabric
+    {0x32A87BF6, 1326, 30, false, true, false, 361},  // nepa: Secondary Fabric
+    {0x7B77A566, 1356, 13, false, true, false, 362},  // nepa: Engine Casing
+    {0x41727B85, 1369, 7, false, true, false, 363},  // nepa: Casing Detail
+    {0xE1E4BC6B, 1376, 9, false, true, false, 364},  // nepa: Casing Detail 3
+    {0xCD9DE464, 1385, 11, true, false, false, 365},  // nepa: Underglow
+    {0x3B8F9DA8, 1396, 10, true, false, false, 366},  // nepa: Deck Lights
+    {0xF3B1D1AB, 1406, 3, true, false, false, 367},  // nepa: Cabin Accent Lights
+    {0xFF4FB4A6, 1409, 1, true, false, true, 371},  // hemming: Roof Attachments
+    {0x6DDF749B, 1410, 2, true, false, true, 372},  // hemming: Kits
+    {0xAC89920D, 1412, 16, false, false, true, 374},  // hemming: Deck Gear
+    {0x232D2B5F, 1428, 2, true, false, true, 390},  // hemming: Deck Extras
+    {0x805D8F10, 1430, 2, true, false, false, 392},  // hemming: Livery
+    {0x31168094, 1432, 3, false, false, true, 393},  // hemming: Name & Number
+    {0x253270AB, 1435, 1, true, false, true, 398},  // seacab: Roof Lights
+    {0x9BBFB64C, 1436, 1, true, false, true, 399},  // seacab: Body Kit
+    {0xBE7E6E4D, 1437, 1, true, false, true, 400},  // seacab: Outboards
+    {0x805D8F10, 1438, 16, false, false, false, 401},  // seacab: Livery
+    {0x39352203, 1454, 18, false, false, false, 402},  // seacab: Outboard Stickers
+    {0x31168094, 1472, 2, false, false, false, 403},  // seacab: Name & Number
+    {0x349B3AB8, 1474, 4, false, true, false, 404},  // seacab: Upper Hull
+    {0xEF0E2FA3, 1478, 7, false, true, false, 405},  // seacab: Upper Hull 2
+    {0xA228DD7A, 1485, 5, false, true, false, 406},  // seacab: Lower Hull
+    {0xD4C4E6B3, 1490, 3, false, true, false, 407},  // seacab: Hardtop
+    {0xA065F82A, 1493, 14, false, true, false, 408},  // seacab: Handrails
+    {0x29D37C44, 1507, 22, false, true, false, 409},  // seacab: Primary Decking
+    {0x7B77A566, 1529, 13, false, true, false, 410},  // seacab: Engine Casing
+    {0xFF4FB4A6, 1542, 1, true, false, true, 412},  // rhode: Roof Attachments
+    {0x707A6C65, 1543, 1, true, false, true, 413},  // rhode: Roof Accessories
+    {0xBE7E6E4D, 1544, 1, true, false, true, 414},  // rhode: Outboards
+    {0xAC89920D, 1545, 16, false, false, true, 415},  // rhode: Deck Gear
+    {0xEE6777A4, 1561, 3, false, false, true, 431},  // rhode: Aerials
+    {0x805D8F10, 1564, 16, false, false, false, 434},  // rhode: Livery
+    {0x46268FEE, 1580, 5, false, false, false, 435},  // rhode: Decals
+    {0x39352203, 1585, 18, false, false, false, 436},  // rhode: Outboard Stickers
+    {0x31168094, 1603, 3, false, false, false, 437},  // rhode: Name & Number
+    {0xA00E9BB6, 1606, 19, false, true, false, 438},  // rhode: Primary Fabric
+    {0x32A87BF6, 1625, 30, false, true, false, 439},  // rhode: Secondary Fabric
+    {0xB60B7D76, 1655, 8, false, true, false, 440},  // rhode: Upholstery
+    {0x9783690B, 1663, 4, false, true, false, 441},  // rhode: Interior Hull 2
+    {0x41727B85, 1667, 7, false, true, false, 442},  // rhode: Casing Detail
+    {0x4BA8C802, 1674, 1, true, false, false, 443},  // rhode: Auxiliary Lights
+    {0xE3285A0D, 1675, 4, true, false, false, 444},  // rhode: Cabin Lights
+    {0xF3B1D1AB, 1679, 3, true, false, false, 445},  // rhode: Cabin Accent Lights
+    {0x04266861, 1682, 5, true, false, false, 446},  // rhode: Deck Accent Lights
+    {0x960A3BB8, 1687, 3, true, false, false, 447},  // rhode: Deck Ceiling Lights
+    {0xFF4FB4A6, 1690, 1, true, false, true, 451},  // shasa: Roof Attachments
+    {0xAC89920D, 1691, 10, true, false, true, 452},  // shasa: Deck Gear
+    {0x232D2B5F, 1701, 1, true, false, true, 462},  // shasa: Deck Extras
+    {0x46268FEE, 1702, 3, false, false, false, 463},  // shasa: Decals
+    {0x31168094, 1705, 1, true, false, false, 464},  // shasa: Name & Number
+    {0x29D37C44, 1706, 22, false, true, false, 465},  // shasa: Primary Decking
+    {0xA00E9BB6, 1728, 19, false, true, false, 466},  // shasa: Primary Fabric
+    {0x32A87BF6, 1747, 30, false, true, false, 467},  // shasa: Secondary Fabric
+    {0x72C8FC3A, 1777, 15, false, true, false, 468},  // shasa: Dashboard
+    {0x6F3BF3CB, 1792, 6, false, true, false, 469},  // shasa: Interior Decor 2
+    {0xCD9DE464, 1798, 11, true, false, false, 470},  // shasa: Underglow
+    {0xE3285A0D, 1809, 4, true, false, false, 471},  // shasa: Cabin Lights
+    {0x04266861, 1813, 5, true, false, false, 472},  // shasa: Deck Accent Lights
+    {0xFF4FB4A6, 1818, 1, true, false, true, 474},  // cretacean: Roof Attachments
+    {0xAC89920D, 1819, 9, false, false, true, 475},  // cretacean: Deck Gear
+    {0x9233BA5E, 1828, 2, true, false, true, 484},  // cretacean: Aerial Mounts
+    {0x31168094, 1830, 3, false, false, true, 486},  // cretacean: Name & Number
+    {0x349B3AB8, 1833, 4, false, true, false, 489},  // cretacean: Upper Hull
+    {0xEF0E2FA3, 1837, 7, false, true, false, 490},  // cretacean: Upper Hull 2
+    {0xF7474015, 1844, 3, false, true, false, 491},  // cretacean: Upper Hull 3
+    {0xA228DD7A, 1847, 5, false, true, false, 492},  // cretacean: Lower Hull
+    {0xD4C4E6B3, 1852, 3, false, true, false, 493},  // cretacean: Hardtop
+    {0x29D37C44, 1855, 22, false, true, false, 494},  // cretacean: Primary Decking
+    {0x4BA8C802, 1877, 1, true, false, false, 495},  // cretacean: Auxiliary Lights
+    {0xA9F7760A, 1878, 1, true, false, false, 496},  // cretacean: Outside Ceiling Lights
+    {0xBE7E6E4D, 1879, 3, false, false, true, 499},  // clarion: Outboards
+    {0xAC89920D, 1882, 6, true, false, true, 502},  // clarion: Deck Gear
+    {0x8D608FF1, 1888, 1, true, false, true, 508},  // clarion: Towing
+    {0x46268FEE, 1889, 19, true, false, false, 509},  // clarion: Decals
+    {0x39352203, 1908, 18, false, false, false, 510},  // clarion: Outboard Stickers
+    {0x31168094, 1926, 2, false, false, false, 511},  // clarion: Name & Number
+    {0xA00E9BB6, 1928, 19, false, true, false, 512},  // clarion: Primary Fabric
+    {0x32A87BF6, 1947, 30, false, true, false, 513},  // clarion: Secondary Fabric
+    {0x7EB78BC5, 1977, 25, true, true, false, 514},  // clarion: Third Fabric
+    {0xB60B7D76, 2002, 8, false, true, false, 515},  // clarion: Upholstery
+    {0x59682587, 2010, 2, false, true, false, 516},  // clarion: Seat Inserts
+    {0x5D32DCEC, 2012, 6, false, true, false, 517},  // clarion: Seat Backs
+    {0x8A6E4EE1, 2018, 3, false, true, false, 518},  // clarion: Interior Hull
+    {0x9783690B, 2021, 4, false, true, false, 519},  // clarion: Interior Hull 2
+    {0x7B77A566, 2025, 13, false, true, false, 520},  // clarion: Engine Casing
+    {0x41727B85, 2038, 7, true, true, false, 521},  // clarion: Casing Detail
+    {0xE1E4BC6B, 2045, 9, true, true, false, 522},  // clarion: Casing Detail 3
+    {0xCD9DE464, 2054, 11, true, false, false, 523},  // clarion: Underglow
+    {0x04266861, 2065, 5, true, false, false, 524},  // clarion: Deck Accent Lights
+    {0xFF4FB4A6, 2070, 1, true, false, true, 526},  // calder: Roof Attachments
+    {0xAC89920D, 2071, 15, true, false, true, 527},  // calder: Deck Gear
+    {0x216993EA, 2086, 5, false, false, true, 542},  // calder: Interior
+    {0x2B768E01, 2091, 1, true, false, false, 547},  // calder: Badges
+    {0x31168094, 2092, 2, false, false, true, 548},  // calder: Name & Number
+    {0x349B3AB8, 2094, 4, false, true, false, 550},  // calder: Upper Hull
+    {0xEF0E2FA3, 2098, 7, false, true, false, 551},  // calder: Upper Hull 2
+    {0xF7474015, 2105, 3, false, true, false, 552},  // calder: Upper Hull 3
+    {0xA228DD7A, 2108, 5, false, true, false, 553},  // calder: Lower Hull
+    {0xD4C4E6B3, 2113, 3, false, true, false, 554},  // calder: Hardtop
+    {0xA065F82A, 2116, 14, false, true, false, 555},  // calder: Handrails
+    {0x29D37C44, 2130, 22, false, true, false, 556},  // calder: Primary Decking
+    {0xCD9DE464, 2152, 11, true, false, false, 557},  // calder: Underglow
+    {0xE3285A0D, 2163, 4, true, false, false, 558},  // calder: Cabin Lights
+    {0x805D8F10, 2167, 8, false, false, false, 562},  // sedna: Livery
+    {0x46268FEE, 2175, 4, false, false, false, 563},  // sedna: Decals
+    {0x086FAB61, 2179, 1, true, false, false, 564},  // sedna: Overlays
+    {0x31168094, 2180, 1, true, false, false, 565},  // sedna: Name & Number
+    {0x2D2757FB, 2181, 10, false, true, false, 566},  // sedna: Primary Trim
+    {0xA00E9BB6, 2191, 19, false, true, false, 567},  // sedna: Primary Fabric
+    {0xFF4FB4A6, 2210, 1, true, false, true, 569},  // yakuruna: Roof Attachments
+    {0xAC89920D, 2211, 14, true, false, true, 570},  // yakuruna: Deck Gear
+    {0x216993EA, 2225, 3, false, false, true, 584},  // yakuruna: Interior
+    {0xD628C6AD, 2228, 1, true, false, true, 587},  // yakuruna: Interior Accessories
+    {0x31168094, 2229, 3, false, false, true, 588},  // yakuruna: Name & Number
+    {0x349B3AB8, 2232, 4, false, true, false, 591},  // yakuruna: Upper Hull
+    {0xEF0E2FA3, 2236, 7, false, true, false, 592},  // yakuruna: Upper Hull 2
+    {0xA228DD7A, 2243, 5, false, true, false, 593},  // yakuruna: Lower Hull
+    {0x29D37C44, 2248, 22, false, true, false, 594},  // yakuruna: Primary Decking
+    {0xD56EB2A0, 2270, 7, false, true, false, 595},  // yakuruna: Instrument Panel
+    {0xCD9DE464, 2277, 11, true, false, false, 596},  // yakuruna: Underglow
+    {0xE3285A0D, 2288, 4, true, false, false, 597},  // yakuruna: Cabin Lights
+    {0xA9F7760A, 2292, 1, true, false, false, 598},  // yakuruna: Outside Ceiling Lights
+    {0xFF4FB4A6, 2293, 1, true, false, true, 601},  // pontoon: Roof Attachments
+    {0x9BBFB64C, 2294, 1, true, false, true, 602},  // pontoon: Body Kit
+    {0x6DDF749B, 2295, 1, true, false, true, 603},  // pontoon: Kits
+    {0xF7DF3BD4, 2296, 2, true, false, true, 604},  // pontoon: Grille
+    {0xAC89920D, 2298, 3, true, false, true, 606},  // pontoon: Deck Gear
+    {0x232D2B5F, 2301, 4, true, false, true, 609},  // pontoon: Deck Extras
+    {0x6AA21B5A, 2305, 1, true, false, false, 613},  // pontoon: Accessory Livery
+    {0x349B3AB8, 2306, 4, false, true, false, 614},  // pontoon: Upper Hull
+    {0xEF0E2FA3, 2310, 7, false, true, false, 615},  // pontoon: Upper Hull 2
+    {0xF7474015, 2317, 3, false, true, false, 616},  // pontoon: Upper Hull 3
+    {0xA228DD7A, 2320, 5, false, true, false, 617},  // pontoon: Lower Hull
+    {0xD4C4E6B3, 2325, 3, false, true, false, 618},  // pontoon: Hardtop
+    {0x4BA8C802, 2328, 1, true, false, false, 619},  // pontoon: Auxiliary Lights
+    {0xBC96A7E5, 2329, 2, true, false, true, 622},  // bombora: Roof
+    {0x9BBFB64C, 2331, 1, true, false, true, 624},  // bombora: Body Kit
+    {0xBE7E6E4D, 2332, 3, false, false, true, 625},  // bombora: Outboards
+    {0xAC89920D, 2335, 20, true, false, true, 628},  // bombora: Deck Gear
+    {0x1E614435, 2355, 5, true, false, true, 648},  // bombora: Front Lights
+    {0x805D8F10, 2360, 17, false, false, false, 653},  // bombora: Livery
+    {0x46268FEE, 2377, 4, false, false, false, 654},  // bombora: Decals
+    {0xF665AA7A, 2381, 1, true, false, false, 655},  // bombora: Hull Stickers
+    {0x39352203, 2382, 18, false, false, false, 656},  // bombora: Outboard Stickers
+    {0x31168094, 2400, 1, true, false, true, 657},  // bombora: Name & Number
+    {0xA00E9BB6, 2401, 19, false, true, false, 658},  // bombora: Primary Fabric
+    {0x32A87BF6, 2420, 30, false, true, false, 659},  // bombora: Secondary Fabric
+    {0x7B77A566, 2450, 13, false, true, false, 660},  // bombora: Engine Casing
+    {0xCD9DE464, 2463, 11, true, false, false, 661},  // bombora: Underglow
+    {0x3B8F9DA8, 2474, 10, true, false, false, 662},  // bombora: Deck Lights
+    {0xBE7E6E4D, 2484, 3, false, false, true, 664},  // blade500: Outboards
+    {0x232D2B5F, 2487, 1, true, false, true, 667},  // blade500: Deck Extras
+    {0x805D8F10, 2488, 11, false, false, false, 668},  // blade500: Livery
+    {0x46268FEE, 2499, 3, true, false, false, 669},  // blade500: Decals
+    {0x2B768E01, 2502, 2, false, false, false, 670},  // blade500: Badges
+    {0x39352203, 2504, 18, false, false, false, 671},  // blade500: Outboard Stickers
+    {0x31168094, 2522, 2, true, false, false, 672},  // blade500: Name & Number
+    {0xA00E9BB6, 2524, 19, false, true, false, 673},  // blade500: Primary Fabric
+    {0x32A87BF6, 2543, 30, false, true, false, 674},  // blade500: Secondary Fabric
+    {0x7EB78BC5, 2573, 25, true, true, false, 675},  // blade500: Third Fabric
+    {0x5D32DCEC, 2598, 6, false, true, false, 676},  // blade500: Seat Backs
+    {0x72C8FC3A, 2604, 15, false, true, false, 677},  // blade500: Dashboard
+    {0x8A6E4EE1, 2619, 3, false, true, false, 678},  // blade500: Interior Hull
+    {0x3B8F9DA8, 2622, 10, true, false, false, 679},  // blade500: Deck Lights
+    {0xBC96A7E5, 2632, 3, true, false, true, 682},  // lurepredator: Roof
+    {0xFF4FB4A6, 2635, 1, true, false, true, 685},  // lurepredator: Roof Attachments
+    {0x253270AB, 2636, 2, true, false, true, 686},  // lurepredator: Roof Lights
+    {0xBE7E6E4D, 2638, 4, false, false, true, 688},  // lurepredator: Outboards
+    {0xAC89920D, 2642, 18, true, false, true, 692},  // lurepredator: Deck Gear
+    {0x805D8F10, 2660, 23, false, false, false, 710},  // lurepredator: Livery
+    {0x39352203, 2683, 18, false, false, false, 711},  // lurepredator: Outboard Stickers
+    {0x31168094, 2701, 4, false, false, false, 712},  // lurepredator: Name & Number
+    {0xD4C4E6B3, 2705, 3, true, true, false, 713},  // lurepredator: Hardtop
+    {0xDD2C2B3B, 2708, 8, false, true, false, 714},  // lurepredator: Bumper Strip
+    {0xA00E9BB6, 2716, 19, false, true, false, 715},  // lurepredator: Primary Fabric
+    {0x59682587, 2735, 2, false, true, false, 716},  // lurepredator: Seat Inserts
+    {0x36CEDDE9, 2737, 9, false, true, false, 717},  // lurepredator: Seat Centers
+    {0x7B77A566, 2746, 13, false, true, false, 718},  // lurepredator: Engine Casing
+    {0x41727B85, 2759, 7, false, true, false, 719},  // lurepredator: Casing Detail
+    {0xE1E4BC6B, 2766, 9, false, true, false, 720},  // lurepredator: Casing Detail 3
+    {0xCD9DE464, 2775, 11, true, false, false, 721},  // lurepredator: Underglow
+    {0x4BA8C802, 2786, 1, true, false, false, 722},  // lurepredator: Auxiliary Lights
+    {0x04266861, 2787, 5, true, false, false, 723},  // lurepredator: Deck Accent Lights
 };
 // Sorted by item.
 inline constexpr Item kNames[] = {
@@ -1627,7 +1648,7 @@ inline constexpr Item kNames[] = {
     {0x332A306C, 0x000000, "Life Ring & Landing Net"},
     {0x33461995, 0x535453, "Dark Gray 3"},
     {0x3349F9BF, 0x000000, "Beach Ball & Towels 1"},
-    {0x336EF8CF, 0x000000, "Cool White"},
+    {0x336EF8CF, 0x000000, "Soft Pink"},
     {0x336FCE27, 0x6A6868, "Gray 1"},
     {0x33881D82, 0x000000, "Backpack & Flip-Flops"},
     {0x33C85284, 0x8A6A3F, "Teak"},
@@ -1795,7 +1816,7 @@ inline constexpr Item kNames[] = {
     {0x5B942EE6, 0xABB3C4, "Silver 2"},
     {0x5B995779, 0x000000, "Black Skull Rudders"},
     {0x5C05A661, 0x000000, "Pelican Float"},
-    {0x5C36247A, 0x000000, "Turquoise, Low"},
+    {0x5C36247A, 0x000000, "Turquoise"},
     {0x5C3DE79C, 0x000000, "Tote & Swim Fins"},
     {0x5C6ECDF7, 0x000000, "Swim Fins"},
     {0x5CBBA0A2, 0x232220, "Black 1"},
@@ -2315,7 +2336,7 @@ inline constexpr Item kNames[] = {
     {0xD6ED4D50, 0x76829A, "Steel 2"},
     {0xD6FD7A15, 0x393835, "Charcoal 3"},
     {0xD71978B7, 0x767680, "Gray"},
-    {0xD7409655, 0x000000, "Blue, Low"},
+    {0xD7409655, 0x000000, "Ice Blue"},
     {0xD7847375, 0x000000, "Aquatic Life Vest 2"},
     {0xD79EC2C1, 0xD9A600, "Yellow 1"},
     {0xD81E46C4, 0x000000, "Vice-Dale Police"},
@@ -2500,9 +2521,9 @@ inline constexpr int kNameCount = 1081;
 inline constexpr Model kModels[] = {
     {0xC60ABEAD, 0, 11, 1, {35, -1, -1, -1, -1}},  // squalo
     {0x9A7BBCDF, 11, 8, 7, {52, 53, 54, -1, -1}},  // speeder700gt
-    {0x97694636, 19, 10, 3, {78, 79, -1, -1, -1}},  // fortune
-    {0xB80CAAC0, 29, 6, 3, {86, 87, -1, -1, -1}},  // seashark
-    {0x6A4CE228, 35, 11, 3, {104, 105, -1, -1, -1}},  // seaenchantress
+    {0x97694636, 19, 9, 3, {77, 78, -1, -1, -1}},  // fortune
+    {0xB80CAAC0, 28, 6, 3, {85, 86, -1, -1, -1}},  // seashark
+    {0x6A4CE228, 34, 12, 3, {104, 105, -1, -1, -1}},  // seaenchantress
     {0x015A4C8B, 46, 17, 17, {151, -1, -1, -1, 152}},  // airgator
     {0xBEA7203B, 46, 17, 17, {151, -1, -1, -1, 152}},  // airgator
     {0xB3B0865A, 63, 15, 3, {183, 184, -1, -1, -1}},  // dibnah
@@ -2510,26 +2531,26 @@ inline constexpr Model kModels[] = {
     {0x5F84AF02, 84, 9, 3, {212, 213, -1, -1, -1}},  // marquis
     {0xA42ED8F0, 93, 6, 5, {225, -1, 226, -1, -1}},  // flatdeck
     {0x9188C58F, 99, 10, 3, {246, 247, -1, -1, -1}},  // dinghy
-    {0x0556E443, 109, 13, 7, {277, 278, 279, -1, -1}},  // skivvy
-    {0x0A923438, 109, 13, 7, {277, 278, 279, -1, -1}},  // skivvy
-    {0xB118205B, 122, 14, 3, {315, 316, -1, -1, -1}},  // tao
-    {0x52233AA7, 136, 15, 3, {344, 345, -1, -1, -1}},  // torlan
-    {0x3AA11345, 151, 15, 7, {366, 367, 368, -1, -1}},  // nepa
-    {0x4B80236A, 166, 6, 3, {394, 395, -1, -1, -1}},  // hemming
-    {0x1091A202, 172, 13, 1, {409, -1, -1, -1, -1}},  // seacab
-    {0x7352BF49, 185, 17, 7, {444, 445, 446, -1, -1}},  // rhode
-    {0xC7373323, 202, 13, 1, {469, -1, -1, -1, -1}},  // shasa
-    {0x40419174, 215, 12, 3, {493, 494, -1, -1, -1}},  // cretacean
-    {0xB1B1F166, 227, 19, 1, {521, -1, -1, -1, -1}},  // clarion
-    {0xBECE1B79, 246, 13, 3, {554, 555, -1, -1, -1}},  // calder
-    {0xDDAB84B2, 259, 0, 1, {556, -1, -1, -1, -1}},  // kayak
-    {0xBCA08D5A, 259, 6, 1, {563, -1, -1, -1, -1}},  // sedna
-    {0xC8BF48A5, 265, 12, 3, {593, 594, -1, -1, -1}},  // yakuruna
-    {0x33529661, 277, 13, 3, {614, 615, -1, -1, -1}},  // pontoon
-    {0x1518755B, 290, 14, 1, {656, -1, -1, -1, -1}},  // bombora
-    {0xA7181C8F, 304, 14, 3, {673, 674, -1, -1, -1}},  // blade500
-    {0x4F16D5EA, 318, 19, 1, {717, -1, -1, -1, -1}},  // lurepredator
-    {0x24746B27, 318, 19, 1, {717, -1, -1, -1, -1}},  // lurepredator
+    {0x0556E443, 109, 14, 7, {278, 279, 280, -1, -1}},  // skivvy
+    {0x0A923438, 109, 14, 7, {278, 279, 280, -1, -1}},  // skivvy
+    {0xB118205B, 123, 14, 3, {316, 317, -1, -1, -1}},  // tao
+    {0x52233AA7, 137, 15, 3, {345, 346, -1, -1, -1}},  // torlan
+    {0x3AA11345, 152, 16, 7, {368, 369, 370, -1, -1}},  // nepa
+    {0x4B80236A, 168, 6, 3, {396, 397, -1, -1, -1}},  // hemming
+    {0x1091A202, 174, 13, 1, {411, -1, -1, -1, -1}},  // seacab
+    {0x7352BF49, 187, 19, 7, {448, 449, 450, -1, -1}},  // rhode
+    {0xC7373323, 206, 13, 1, {473, -1, -1, -1, -1}},  // shasa
+    {0x40419174, 219, 12, 3, {497, 498, -1, -1, -1}},  // cretacean
+    {0xB1B1F166, 231, 19, 1, {525, -1, -1, -1, -1}},  // clarion
+    {0xBECE1B79, 250, 14, 3, {559, 560, -1, -1, -1}},  // calder
+    {0xDDAB84B2, 264, 0, 1, {561, -1, -1, -1, -1}},  // kayak
+    {0xBCA08D5A, 264, 6, 1, {568, -1, -1, -1, -1}},  // sedna
+    {0xC8BF48A5, 270, 13, 3, {599, 600, -1, -1, -1}},  // yakuruna
+    {0x33529661, 283, 13, 3, {620, 621, -1, -1, -1}},  // pontoon
+    {0x1518755B, 296, 15, 1, {663, -1, -1, -1, -1}},  // bombora
+    {0xA7181C8F, 311, 14, 3, {680, 681, -1, -1, -1}},  // blade500
+    {0x4F16D5EA, 325, 19, 1, {724, -1, -1, -1, -1}},  // lurepredator
+    {0x24746B27, 325, 19, 1, {724, -1, -1, -1, -1}},  // lurepredator
 };
 constexpr const Model* of(uint32_t model) {
     for (const Model& m : kModels)

@@ -20,6 +20,7 @@ struct Now {
 };
 void tell(const Now&);
 void eye(const boats::Eye&);  // the camera, every frame
+bool hitBetween(float x, float y, float top, float bottom);  // whether something solid is met on the way down there. Script threads only
 bool isOwn(uint64_t a, uint64_t b);  // whether that vehicle (its handle) is one of the registered boats: made by the game as one, or registered since
 uint32_t lookOf(uint64_t a, uint64_t b);  // its saved look, 0 when it is none of them
 void own(uint64_t a, uint64_t b, uint32_t look);  // it has been registered with that look

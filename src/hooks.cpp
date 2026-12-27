@@ -61,8 +61,8 @@ void* hkBuild(void* a, void* b, void* c, void* d) {
     g_loads++;
     return r;
 }
-void* hkFree(void* a, void* b, void* c, void* d) { tables::takePlacesOut(); g_loads++; return o_free(a, b, c, d); }
-void* hkExit(void* a, void* b, void* c, void* d) { tables::takePlacesOut(); return o_exit(a, b, c, d); }
+void* hkFree(void* a, void* b, void* c, void* d) { tables::freePlaces(); g_loads++; return o_free(a, b, c, d); }
+void* hkExit(void* a, void* b, void* c, void* d) { tables::freePlaces(); return o_exit(a, b, c, d); }
 
 // ---- looking for a space ----
 // The game goes over all places and takes the nearest free point, whatever the vehicle. So it gets to see marinas only for a boat, and
@@ -115,7 +115,7 @@ bool waterAt(float x, float y, float z, float& height) {
 }
 
 // Whether something solid is there between 6 m above the water and 1.5 m below: land, a jetty. (Vehicles are not seen by it.)
-bool hitBetween(float x, float y, float top, float bottom) {
+static bool hitThere(float x, float y, float top, float bottom) {
     alignas(16) uint32_t got[4] = {}, on[4] = {};
     alignas(16) float pos[4] = {}, normal[4] = {};
     uint64_t ray[8] = {two(x, y), two(top, 0), two(x, y), two(bottom, 0), 511, 0, 0, 4};  // START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE
@@ -123,9 +123,9 @@ bool hitBetween(float x, float y, float top, float bottom) {
     ask(where::rva(where::kRaySeen), seen, 6);  // GET_SHAPE_TEST_RESULT
     return got[0] & 0xFF;
 }
-bool solidAt(float x, float y, float height) { return hitBetween(x, y, height + 6, height - 1.5f); }
+bool solidAt(float x, float y, float height) { return hitThere(x, y, height + 6, height - 1.5f); }
 // A roof over the water (a boathouse's: a delivered boat once began inside one, 2026-12-21). Only for where a boat begins: a way may go under a bridge.
-bool roofedAt(float x, float y, float height) { return hitBetween(x, y, height + 40, height + 6); }
+bool roofedAt(float x, float y, float height) { return hitThere(x, y, height + 40, height + 6); }
 
 // ---- the player at a place ----
 using Moved = void (*)(uint32_t place, uint32_t kind, uint32_t who, uint32_t area);
@@ -133,6 +133,7 @@ Moved o_enter, o_leave;
 
 }  // namespace
 
+bool hitBetween(float x, float y, float top, float bottom) { return hitThere(x, y, top, bottom); }
 void tell(const Now& n) {
     AcquireSRWLockExclusive(&g_lock);
     g_now = n;

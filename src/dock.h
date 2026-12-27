@@ -13,7 +13,8 @@ void berthLeftOver(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[ma
 void leaving(const calls::Handle& ped);  // right before the game hears that the player leaves a marina
 void left();  // every frame
 void keepCar(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
-void oneOfEach(const calls::Handle& in);  // in: what the player sits in
+void knowAgain(const calls::Handle& ped);  // the game makes the boat that is out once more when the character is switched
+void oneOfEach(const calls::Handle& ped);
 uint32_t outLook();  // the look of the boat that is out, 0: none
 void out(uint32_t look);  // that boat is the one that is out now: ordered
 void sendBack(const calls::Handle& ped, const bool (&owned)[marinas::kCount], const calls::Handle& inShop);  // from the script, a few times a second: only one is out, the others go back to their berths

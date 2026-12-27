@@ -13,7 +13,8 @@ fuel pumps on the docks. Part of the
   one: nearly everything the game lets a boat change, you can change. Engine, propeller and turbo upgrades come with a stats card.
 - **Sell** a boat at a shop for what the game pays.
 - Your boats lie in the berths of your marinas. Go there, get in and sail off.
-- **Order a boat** with the Boat Hoes app on your phone. It is brought to the water near you.
+- **Order a boat** with the Boat Hoes app on your phone. It is brought to the water near you, or, with no water near, by truck on its
+  trailer.
 - **Fuel:** boats use it up, and you can fill up at 88 pumps on docks all over the map.
 
 ## The marinas
@@ -55,21 +56,32 @@ part of it, with a filter of their own under Vehicles, next to the Pay 'n' Spray
 - **Sell:** any boat you bring in, registered or not, for the game's own sale price less its repairs. The shop asks first. A registered
   boat leaves its berth free.
 
-You see paint and parts on the boat before you buy, and the camera moves to the side where they show. For lights the boat goes out on the water; they show best after dark. What needs a roof or outboards first says so. Back out and it looks as it did. What you buy stays with a registered boat. Paint, parts and upgrades are for registered boats.
+You see paint and parts on the boat before you buy, and the camera moves to the side where they show. For lights the boat goes out on the water; they show best after dark. Each light has a page of its own, with the colors that boat has: underglow, deck lights, cabin lights and more. What needs a roof or outboards first says so. Back out and it looks as it did. What you buy stays with a registered boat. Paint, parts and upgrades are for registered boats.
 
 <p align="center"><img src="images/2-rub-n-tug.jpg" width="800" alt="The Rub 'n' Tug Marine sign at a boat shop"></p>
 <p align="center"><img src="images/3-in-the-garage.jpg" width="800" alt="A Tao in a Rub 'n' Tug Marine garage in purple and black glitter paint, with the Cosmetics menu"></p>
 <p align="center"><img src="images/10-respray.jpg" width="800" alt="Glitter paint on both colors of the Tao's hull, close up"></p>
 <p align="center"><img src="images/11-performance.jpg" width="800" alt="Performance: an engine upgrade with the card for top speed, acceleration and rating"></p>
 <p align="center"><img src="images/12-interior.jpg" width="800" alt="The Tao from above with yellow fabric and dark upholstery, on the Primary Fabric page"></p>
+<p align="center"><img src="images/15-underglow.jpg" width="800" alt="Three colors of underglow on a Bombora at night"></p>
 <p align="center"><img src="images/8-on-the-map.jpg" width="800" alt="The Rub 'n' Tug Marine filter on the map"></p>
 
 ## Boat Hoes
 
 Your boats are in the Boat Hoes app on your phone, by marina. With
-[ViceGaragePics](https://github.com/vicegarage/ViceGaragePics) 0.3.2 or later installed, each has its own picture there; from 0.3.3 on, the picture shows the paint and parts from Rub 'n' Tug Marine. Request one and it is brought to the water near you, for $100. Its
+[ViceGaragePics](https://github.com/vicegarage/ViceGaragePics) 0.3.2 or later installed, each has its own picture there; from 0.3.3 on, the picture shows the paint and parts from Rub 'n' Tug Marine. Request one for $100 and it is brought to you. Its
 icon follows it on the map and over the boat. One boat is out at a time: when you take another, the one before goes back to its
-berth. Nothing is ordered or paid when you are not near open water.
+berth. If you can see it, the camera looks up at the sky and back meanwhile.
+
+- **Near open water** it comes over the water to you.
+- **Anywhere else** a pickup in the Boat Hoes wrap brings it by road, on its trailer. It stops at a clear spot near you, leaves the
+  trailer with your boat there and drives off. A pickup of your own with a tow hitch can take the trailer from there.
+
+15 of the boats fit a trailer; the app says so for those that don't, and they come only near water. Nothing is paid when there is no
+way to bring the boat.
+
+<p align="center"><img src="images/13-by-road.jpg" width="800" alt="A pickup in the Boat Hoes wrap with a Squalo on its trailer, on a street in Port Gellhorn"></p>
+<p align="center"><img src="images/14-by-truck.jpg" width="800" alt="Boat Hoes with a Bombora: Brought by truck, on its trailer"></p>
 
 <p align="center"><img src="images/4-boat-hoes.jpg" width="800" alt="The Boat Hoes app: its icon, the list with a picture of the boat, and the boat's page"></p>
 
@@ -88,7 +100,7 @@ The **ViceGarage** app on your phone, the same one ViceGarage uses, has a tab fo
 
 ## Requires VISE
 
-**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.9.5 or later, installed with its own
+**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 1.0.1 or later, installed with its own
 installer.** VISE is a separate, free project that loads mods into the game. Download it from the
 [VISE releases page](https://github.com/letilav0/VISE/releases) and install it first.
 
@@ -112,23 +124,24 @@ All three in one zip, always the newest versions: [ViceGarage-Suite.zip](https:/
 - **Removing the mod loses your marinas and the boats in them.** Once the game has saved or autosaved without the mod, they are gone
   for good.
 - Your marinas and boats are kept in the game's own save. Prices, the fee and the fuel setting are the same for all your saves.
-- The paint, parts and upgrades of each boat are kept in `ViceGarageBoats-upgrades.txt`, next to the mod. Keep that file when you move or
-  reinstall the mod: without it your boats are back to how they came.
+- The paint, parts and upgrades of each boat are kept in your save. They are also written to `ViceGarageBoats-upgrades.txt`, next to the mod,
+  the only place up to 0.2.0. If you move from 0.2.0 to a new game folder, copy that file to its `plugins` folder once, before you play there.
+  In Tequila's native mode this data is only kept in `ViceGarageBoats-upgrades.txt`: keep that file.
 - It works together with Parq.
 - It only works with game build 1.0.2.1. On any other build it stays off.
 
 ## Install
 
-1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases), version 0.9.5 or later, with its own installer. It goes
+1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases), version 1.0.1 or later, with its own installer. It goes
    in the folder of the program that runs the game, and makes a `plugins` folder there.
 2. Copy `ViceGarageBoats.asi` into that `plugins` folder. You can also build it yourself (below).
 3. Start the game and load your story save. The marinas are in the realty app on your phone once you have reached their home.
 
-The signs at the boat shops need VISE's own `vise-vfs.asi` and `vise-textures.asi`, which its installer puts there. If their picture can't be
-loaded there are no signs, and `vise.log` says so; everything else works. Closing the game and starting it again usually brings them back.
+The signs at the boat shops and the wrap on the delivery truck need VISE's own `vise-vfs.asi` and `vise-textures.asi`, which its installer
+puts there. If their pictures can't be loaded they are missing, and `vise.log` says so; everything else works.
 
-To remove the mod, delete `ViceGarageBoats.asi`, and these files it makes for the signs, if you like: `mods\stream\addon\vg_rubntug_*`,
-`mods\textures\vg_rubntug_face.dgtex` and `plugins\.vise-hot\mods\textures\vg_rubntug_face.dgtex`, and
+To remove the mod, delete `ViceGarageBoats.asi`, and these files it makes for the signs and the wrap, if you like: `vg_rubntug_*` and
+`vg_boathoes_*` in `mods\stream\addon`, `mods\textures` and `plugins\.vise-hot\mods\textures`, and
 `plugins\game\data\ttdb\maps\ttdb_maps_7_7.ttpf`. That last one shows as 1.7 GB but takes less than 1 MB on the disk.
 
 If nothing happens, look for the lines that start with `ViceGarageBoats:` in `vise.log`, next to `vise_core.dll`.

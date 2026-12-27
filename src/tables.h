@@ -13,6 +13,8 @@ bool has(uint8_t* gameBase, uint32_t item);  // whether that item is in the tabl
 bool loaded(uint8_t* gameBase);  // whether the game has read its tables
 const char* whyNot();  // what keeps ours out, for the log
 // The table of places belongs to the game, which frees it: ours are in it only from its reading to its freeing.
+void keepPlaces();  // from the script: puts them in again when another mod that stopped took them out
+void freePlaces();  // the game frees its places now
 void addPlaces();
 void takePlacesOut();
 void withParq();  // Parq is installed: before anything else here

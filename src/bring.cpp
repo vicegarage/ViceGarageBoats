@@ -5,11 +5,14 @@
 #include <cmath>
 #include <initializer_list>
 
+#include "crew.h"
 #include "dock.h"
 #include "made.h"
 #include "game.h"
 #include "gifts.h"
+#include "haul.h"
 #include "hooks.h"
+#include "sky.h"
 #include "owned.h"
 
 namespace bring {
@@ -19,8 +22,8 @@ using calls::bits;
 using calls::Handle;
 using calls::two;
 using calls::vehiclesNear;
+using crew::heading, crew::kGirl, crew::loaded, crew::yes;
 
-constexpr uint64_t kGirl = 0x6DB272CD165157FAull;  // a_f_y_aa_localsexy_swim_athletic_mid_00
 constexpr float kLeaveAt = 4;                      // metres from the player where she jumps off
 constexpr float kNearby = 60;                      // metres: a boat that near is not brought again
 enum class Step { none, load, boat, girl, drive, out, swim };
@@ -43,27 +46,7 @@ float g_height = 0;
 ULONGLONG g_moved = 0;
 
 void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = g_there = g_byModel = false, g_again = 4000, g_still = 0; }
-bool yes(uint64_t r) { return r & 0xFF; }
-float heading(const Handle& h) {  // GET_ENTITY_HEADING, radians
-    const uint32_t u = static_cast<uint32_t>(host::native(0x91D0AAF83DCF226Aull, {h.a, h.b}));
-    float f;
-    memcpy(&f, &u, 4);
-    return f;
-}
-bool loaded(uint64_t model) {
-    if (yes(host::native(0x622A2E49ED7C4747ull, {model}))) return true;  // HAS_MODEL_LOADED
-    host::native(0x9DB903CF05D701C5ull, {model, 0});                     // REQUEST_MODEL
-    return false;
-}
-void takeAway(Handle& h, uint64_t native) {
-    if (calls::exists(h)) {
-        host::native(0xF7D1A79123E63D77ull, {h.a, h.b, 1, 1});  // SET_ENTITY_AS_MISSION_ENTITY
-        alignas(16) uint64_t handle[2] = {h.a, h.b};
-        host::native(native, {reinterpret_cast<uint64_t>(handle)});
-    }
-    h = {};
-}
-void girlAway() { takeAway(g_girl, 0x066C9A3A33F10EBFull); }  // DELETE_PED
+void girlAway() { crew::takeAway(g_girl, crew::kDeletePed); }  // DELETE_PED
 void done(const char* why) {
     if (why) game::logf("the delivery ends: %s", why);
     girlAway();
@@ -98,27 +81,6 @@ boats::Way wayFor(const calls::Vec& p, const boats::Spot* from) {
         others[n++] = o;
     });
     return hooks::waterByPlayer(g_length, from, g_width, others, n);
-}
-// One of the game's own spoken lines, the first of those that her voice has. The game knows them by a hash of the name without its last step.
-constexpr uint32_t line(const char* s) {
-    uint32_t h = 0;
-    for (; *s; s++) h += static_cast<uint8_t>(*s), h += h << 10, h ^= h >> 6;
-    return h;
-}
-static_assert(line("generic_greet") == 0x9C023ECA);
-void quiet(bool on) { host::native(0xAADF1C2C629B28BFull, {g_girl.a, g_girl.b, on}); }  // STOP_PED_SPEAKING
-bool talks() { return yes(host::native(0x66F840526F8D374Bull, {g_girl.a, g_girl.b})); }  // IS_AMBIENT_SPEECH_PLAYING
-void say(const Handle& to, std::initializer_list<const char*> lines) {
-    quiet(false);
-    for (const char* name : lines) {
-        alignas(16) uint8_t room[0xA0] = {};
-        uint8_t* s = room + 8;  // the game's scripts have their structures 8 past a multiple of 16
-        const auto put = [&](int field, uint32_t v) { memcpy(s + 8 + field, &v, 4); };
-        put(0x08, line(name)), put(0x10, 0xFFFFFFFF), put(0x14, 0xA7D938A5), put(0x1C, 4), put(0x20, 2), put(0x34, 2), put(0x38, 2), put(0x3C, 0x010101);
-        memcpy(s + 8 + 0x24, &to, 16);  // who it is said to
-        if (yes(host::native(0xD72BDB9D71FB0122ull, {g_girl.a, g_girl.b, reinterpret_cast<uint64_t>(s)}))) return game::logf("she says: %s", name);  // PLAY_PED_AMBIENT_SPEECH_NATIVE
-    }
-    game::logf("she has nothing to say");
 }
 // The game's drivers know no way over the water: they keep off the shore by swerving, overshoot, and go back and forth. So she gets our way, corner
 // by corner, and the order for boats without the game's own shore, map and road rules (stop at the end, rather forward than back): straight there.
@@ -157,12 +119,14 @@ void getAway() {
 
 }  // namespace
 
-bool busy() { return g_step != Step::none; }
-void forget() { g_boat = g_girl = {}, g_step = Step::none; }
-void stop() { girlAway(), forget(); }
+static bool g_byRoad = false;
+bool byRoad() { return g_byRoad; }
+bool busy() { return g_step != Step::none || haul::busy(); }
+void forget() { g_boat = g_girl = {}, g_step = Step::none, haul::forget(); }
+void stop() { haul::stop(), girlAway(), forget(); }
 
-const char* refusal(uint8_t* base, const Handle& ped, uint32_t look, uint32_t dollars) {
-    if (g_step != Step::none && g_step != Step::swim) return "A boat is already on its way.";
+const char* refusal(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint32_t dollars) {
+    if ((g_step != Step::none && g_step != Step::swim) || haul::busy()) return "A boat is already on its way.";
     owned::Money m;
     if (dollars && (!owned::money(base, m) || m.dollars < dollars)) {
         static ULONGLONG said = 0;  // asked for each boat in the list
@@ -176,12 +140,26 @@ const char* refusal(uint8_t* base, const Handle& ped, uint32_t look, uint32_t do
     static boats::Spot s;  // asked for each boat in the list
     static ULONGLONG when = 0;
     if (const ULONGLONG now = GetTickCount64(); now - when > 300) when = now, s = hooks::waterByPlayer(16).spot;
-    return s.found ? "" : s.inSight ? "Look away from the water first." : "Boats only come near open water.";
+    if (g_byRoad = !s.found && !s.inSight; g_byRoad) return haul::refusal(ped, model);
+    return s.found ? "" : "Look away from the water first.";
 }
 bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint32_t dollars) {
     const auto no = [](const char* t) { return host::subtitle(t), game::logf("Boat Hoes refuses: %s", t), false; };
-    if (const char* why = refusal(base, ped, look, dollars); *why) return no(why);
+    if (const char* why = refusal(base, ped, model, look, dollars); *why) return no(why);
     if (const Handle v = calls::vehicleOf(ped); v && hooks::lookOf(v.a, v.b) == look) return no("You are in that boat already.");
+    const auto fetch = [&] {
+        if (const Handle old = there(look); old) dock::takeAway(old), game::logf("the boat is fetched from where it was left");
+        girlAway(), dock::out(look), sky::ordered();
+    };
+    const auto pay = [&] {
+        owned::Money m;
+        return !dollars || (owned::money(base, m) && gifts::spend(calls::inventoryOf(ped), m, dollars));
+    };
+    if (g_byRoad) {
+        if (!haul::order(ped, model, look)) return false;
+        if (!pay()) return haul::cancel(), no("You don't have the money for the delivery.");
+        return fetch(), true;
+    }
     LARGE_INTEGER t0, t1, f;
     QueryPerformanceFrequency(&f), QueryPerformanceCounter(&t0);
     const boats::Way way = hooks::waterByPlayer(16);
@@ -189,10 +167,8 @@ bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint
     const boats::Spot s = way.spot;
     game::logf("the way over the water: %s, %d corners, %.2f ms", s.found ? "found" : "none", way.count, (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart);
     if (!s.found) return no("Boats only come near open water.");
-    owned::Money m;
-    if (dollars && (!owned::money(base, m) || !gifts::spend(calls::inventoryOf(ped), m, dollars))) return no("You don't have the money for the delivery.");
-    if (const Handle old = there(look); old) dock::takeAway(old), game::logf("the boat is fetched from where it was left");
-    girlAway(), dock::out(look);
+    if (!pay()) return no("You don't have the money for the delivery.");
+    fetch();
     g_model = model, g_look = look, g_spot = s, g_way = way, g_leg = g_tries = 0, g_length = 16, g_boat = {}, to(Step::load);
     const calls::Vec p = calls::position(ped);
     g_for = {p.x, p.y};
@@ -200,6 +176,7 @@ bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint
 }
 
 void frame(const Handle& ped) {
+    haul::frame(ped);
     if (g_step == Step::none) return;
     const ULONGLONG t = GetTickCount64() - g_since;
     if (g_step > Step::boat && !calls::exists(g_boat)) return done("the boat is gone");
@@ -249,17 +226,7 @@ void frame(const Handle& ped) {
         return;
     }
     case Step::girl: {
-        if (!g_made) g_made = static_cast<int32_t>(host::native(0x5649534550454431ull, {kGirl, two(b.x, b.y), bits(b.z + 2), bits(g_spot.heading)})) == 1;  // VISE::_CREATE_PED
-        alignas(16) uint64_t out[2] = {};
-        if (g_made && yes(host::native(0x58807E9B3CC54789ull, {two(b.x, b.y), bits(b.z + 2), bits(10.0f), 1, 1, reinterpret_cast<uint64_t>(out), 0, 0, 0, 0})) && out[0] &&
-            !(Handle{out[0], out[1]} == ped) && host::native(0x6DEF2C9A2589560Cull, {out[0], out[1]}) == kGirl) {  // GET_CLOSEST_PED, GET_ENTITY_MODEL
-            g_girl = {out[0], out[1]};
-            host::native(0x37B27ED0E86B4B03ull, {g_girl.a, g_girl.b, 1, 0});  // SET_ENTITY_VISIBLE: VISE's people come hidden
-            host::native(0xF7D1A79123E63D77ull, {g_girl.a, g_girl.b, 1, 1});  // SET_ENTITY_AS_MISSION_ENTITY
-            host::native(0xAADF1C2C629B28BFull, {g_girl.a, g_girl.b, 1});  // STOP_PED_SPEAKING
-            host::native(0x6BF04F17565BE3E1ull, {g_girl.a, g_girl.b, 1});  // DISABLE_PED_PAIN_AUDIO
-            game::logf("she is at the wheel; silent: %d", yes(host::native(0x95D3C0006CD3D2F6ull, {g_girl.a, g_girl.b})));  // IS_AMBIENT_SPEECH_DISABLED
-            host::native(0x9268240B607556B2ull, {g_girl.a, g_girl.b, 1});  // SET_BLOCKING_OF_NON_TEMPORARY_EVENTS
+        if (crew::makeGirl(g_girl, {b.x, b.y, b.z + 2}, g_spot.heading, g_made)) {
             host::native(0x61E3F9C208A4F29Dull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, static_cast<uint64_t>(-1ll)});  // SET_PED_INTO_VEHICLE, the wheel
             drive();
             return to(Step::drive);
@@ -279,11 +246,9 @@ void frame(const Handle& ped) {
         if (calls::speed(g_boat) > 1 || t < 5000) g_still = t;
         const float d = std::hypot(b.x - p.x, b.y - p.y);
         if (d > 400) return done("the player is far away");
-        const bool lucia = owned::whoOf(calls::inventoryOf(ped)) == 0xD058819F;
         if (!g_made && d < 24) {
             g_made = true;
-            if (lucia) say(ped, {"greet_friendly_female", "greet_response_beach", "whats_up", "generic_greet"});
-            else say(ped, {"greet_friendly_male", "greet_response_beach", "whats_up", "generic_greet"});
+            crew::hello(g_girl, ped);
         }
         static ULONGLONG since = 0;  // it is there; she gets up when it lies still
         if (there || d <= kLeaveAt) {
@@ -298,8 +263,8 @@ void frame(const Handle& ped) {
         return to(Step::out);
     }
     case Step::out:
-        if (t < 1500 || (t < 5000 && talks())) return;  // she stands up, and finishes what she says
-        quiet(true);
+        if (t < 1500 || (t < 5000 && crew::talks(g_girl))) return;  // she stands up, and finishes what she says
+        crew::quiet(g_girl, true);
         getAway();
         return to(Step::swim);
     case Step::swim: {

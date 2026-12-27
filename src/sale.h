@@ -20,6 +20,9 @@ private:
 };
 // A marina is for sale from its own home on, also after the story has taken that home away again.
 bool onSale(int marina, int home);
+#define VGB_WHY_NO_MARINA  // for the test, which is shared with older branches
+// Why the player, who has no marina, can't register a boat.
+const char* whyNoMarina(int home);
 enum class Icon { none, forSale, owned };
 constexpr Icon iconFor(bool owned, bool onSale) { return owned ? Icon::owned : onSale ? Icon::forSale : Icon::none; }
 

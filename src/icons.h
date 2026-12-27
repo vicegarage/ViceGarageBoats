@@ -16,4 +16,6 @@ void keepShops();
 const char* answer();
 // Puts the marinas among the places the map can go to ("View on map"). After answer.
 const char* onMap();
+// The map forgets which group was open.
+void saveLoaded();
 }  // namespace icons

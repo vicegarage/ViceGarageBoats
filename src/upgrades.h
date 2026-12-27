@@ -125,8 +125,9 @@ constexpr size_t kLine = 24 + kItems * 18 + 2;  // the longest line
 // ---- with the game and the file ----
 Boat of(uint32_t look);                  // none: all stock
 void overlay(const Boat& b, mods::On& o);  // what was bought for it, in the list of what it has
-void set(uint32_t look, const Boat& b);  // and written to the file at once; and put on the boat again
+void set(uint32_t look, const Boat& b);  // and into the save and the file at once (work.h); and put on the boat again
 void load(const wchar_t* folder);          // once, at the start: ViceGarageBoats-upgrades.txt there
+void adopt();  // every so often, once it is certain what the player owns: the registered boats this save's data does not name yet
 // Every so often from the script: the boat the player drives, if it is a registered one with upgrades, gets them (again, when it was made anew).
 void inShop(uint64_t a, uint64_t b);  // that boat is in a boat shop now, 0: none
 void keep();

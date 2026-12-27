@@ -11,6 +11,7 @@ struct PartNameOn { uint32_t model, slot; const char* name; };
 inline constexpr PartNameOn kPartNamesOn[] = {
     {0x31E0F119, 0x349B3AB8, "Deck Hatch"},  // 700 GT
     {0x91657C2A, 0x349B3AB8, "Console"},     // Como
+    {0x3AA11345, 0x29D37C44, "Bow Decking"},  // Nepa: only the triangle at the bow; no slot or paint colours the rest of its deck (B-050)
 };
 // Choices left out on one boat because they look there like another one that is kept (the user, 2026-12-24: the Tao's upholstery gives a light and a dark
 // look only). A boat that wears one is shown as wearing the other. as 0: like nothing at all.
@@ -18,7 +19,6 @@ struct Alike { uint32_t item, as; };
 inline constexpr Alike kAlike[] = {
     {0xF9E4C310, 0x87F56033}, {0x5A5781BA, 0x87F56033}, {0x1F1C0C68, 0x87F56033}, {0x3E90E6F1, 0x87F56033}, {0xFBB9400D, 0x87F56033},  // light upholstery
     {0x33C85284, 0x108E2170},                                                                                                      // dark
-    {0xEF45CACE, 0},                                                                                                               // deck lights that stay dark
 };
 inline constexpr PartName kPartNames[] = {
     {0x18824E6B, "Dirt", Where::hidden},  // how dirty the boat is: a state, not a part

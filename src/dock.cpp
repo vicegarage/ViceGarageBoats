@@ -1,4 +1,5 @@
 #include "dock.h"
+#include "blips.h"
 
 #include <windows.h>
 
@@ -12,6 +13,7 @@
 #include "rows.h"
 #include "sale.h"
 #include "settings.h"
+#include "sky.h"
 
 namespace dock {
 void setOut(uint32_t look);
@@ -264,7 +266,10 @@ void sendBack(const calls::Handle& ped, const bool (&owned)[kCount], const calls
         for (int g = 0; g < kCount; g++)
             for (int k = 0; owned[g] && k < kAll[g].count; k++) atHome |= std::hypot(kAll[g].berths[k].x - b.x, kAll[g].berths[k].y - b.y) < 6;
         if (atHome) continue;
-        if (d < 150 && (host::native(0x272487E09EC3EA2Aull, {h.a, h.b}) & 0xFF)) continue;  // IS_ENTITY_ON_SCREEN: not before the player's eyes
+        if (d < 150 && (host::native(0x272487E09EC3EA2Aull, {h.a, h.b}) & 0xFF)) {  // IS_ENTITY_ON_SCREEN: not before the player's eyes
+            sky::look(ped, h);
+            continue;
+        }
         takeAway(h);
         return game::logf("the boat that was out before goes back to its berth (%08X)", look);
     }
@@ -272,11 +277,9 @@ void sendBack(const calls::Handle& ped, const bool (&owned)[kCount], const calls
 
 // The boat that is out has the game's own icon for the vehicle in use, on the map and over the boat itself (seen 2026-12-21), without being that
 // vehicle. BLIP_ADD_FOR_ENTITY gives 0 for the boats and _BLIP_SET_ATTACHED_ENTITY does not tie it, so it is moved to the boat every frame. The id is kept where the next copy of the mod finds it after a hot reload.
-// The modifiers are the ones a car's icon has (read 2026-12-21): the owner's letter always, and two for the moments after a delivery, which the game takes off again.
-// The letter is the character whose inventory the boat is in (read 2026-12-22 from Jason's and Lucia's cars): before, every boat had Jason's J.
-constexpr uint32_t kJason = 0x3081450D, kLucia = 0x90300B6B;  // blip_modifier_vehicle_jason, blip_modifier_vehicle_lucia
+// No letter of a character on it (the user, 2026-12-26): a boat is not one character's. Two modifiers for the moments after a delivery, as a car's icon has
+// (read 2026-12-21), which the game takes off again.
 constexpr uint32_t kDelivered[2] = {0x4187AB6F, 0x28A7FF11};
-constexpr uint32_t kLuciaWho = 0xD058819F;  // owned::whoOf of Lucia's inventory
 static int32_t g_icon = -1;
 static float g_above = 0;  // metres from the boat's origin to above its highest point
 static bool g_pulse = false;  // when the icon is made next
@@ -288,7 +291,6 @@ void keepIcon() {
     constexpr const char* kKept = "ViceGarageBoats-icon";
     int32_t& icon = g_icon;
     static calls::Handle on;
-    const auto exists = [](int32_t id) { return id > 0 && (host::native(0xBF7F4C4E327D05E8ull, {static_cast<uint32_t>(id)}) & 0xFF); };  // DOES_BLIP_EXIST
     if (icon < 0) {  // first: one left by the copy before
         char t[16] = "";
         icon = GetEnvironmentVariableA(kKept, t, sizeof(t)) ? atoi(t) : 0;
@@ -296,15 +298,13 @@ void keepIcon() {
     hooks::Twin w;
     if (g_out) w = hooks::withLook(g_out, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
     const calls::Handle boat{w.a, w.b};
-    if (boat && boat == on && exists(icon)) {  // the game does not move it with the boat (no way to tie it to one found): it follows
+    if (boat && boat == on && blips::there(icon)) {  // the game does not move it with the boat (no way to tie it to one found): it follows
         const calls::Vec p = calls::position(boat);
         host::native(0x1DC2B631B0098B0Aull, {static_cast<uint32_t>(icon), calls::two(p.x, p.y), calls::two(p.z + g_above, 0)});  // SET_BLIP_COORDS
         return;
     }
-    if (exists(icon)) {
-        alignas(16) int32_t id[4] = {icon};
-        host::native(0xB8555AB50D3C3625ull, {reinterpret_cast<uint64_t>(id)});  // REMOVE_BLIP
-    }
+    if (icon) game::logf("the boat's icon %d is taken off the map: %s", icon, !boat ? "the boat is not there" : boat == on ? "the game has no such icon any more" : "it is another boat, or made anew");
+    blips::remove(icon);
     icon = 0, on = {};
     SetEnvironmentVariableA(kKept, nullptr);
     if (!boat || !owned::read(host::gameBase(), g_all)) return;
@@ -318,23 +318,51 @@ void keepIcon() {
     const uint32_t id = static_cast<uint32_t>(made);
     host::native(0xF812ADA38B08B2CDull, {id, kBoat, 0});        // SET_BLIP_SPRITE
     if (v) host::native(0xDDBB343E2839E45Eull, {id, v->key});   // _BLIP_SET_TEXT_BY_HASH: the boat's name
-    const uint32_t owner = owned::whoOf(v ? v->inventory : calls::inventoryOf(calls::player()));  // not found: the character played
-    host::native(0x40E921D099D2C9B5ull, {id, owner == kLuciaWho ? kLucia : kJason});  // BLIP_ADD_MODIFIER: the owner's letter
     if (g_pulse)
         for (const uint32_t m : kDelivered) host::native(0x40E921D099D2C9B5ull, {id, m});
     g_pulse = false;
     icon = made, on = boat;
+    game::logf("the boat's icon %d is put on the map at %.0f, %.0f", made, p.x, p.y);
     char t[16];
     snprintf(t, sizeof(t), "%d", made);
     SetEnvironmentVariableA(kKept, t);
 }
 
 // The boat that is out has its berth all the while, so the game puts it there once more when the player comes back: only one may be there.
-void oneOfEach(const calls::Handle& in) {
-    const hooks::Twin w = hooks::twin(in.a, in.b, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
+void oneOfEach(const calls::Handle& ped) {
+    const auto there = [](uint64_t a, uint64_t b) { return calls::exists({a, b}); };
+    const calls::Handle in = calls::vehicleOf(ped);
+    hooks::Twin w = hooks::twin(in.a, in.b, there);
     if (!w.a) return;
+    if (!in) {  // on foot: the one they stand on stays
+        const calls::Vec p = calls::position(ped), b = calls::position({w.a, w.b});
+        const hooks::Twin other = hooks::twin(w.a, w.b, there);
+        const calls::Vec o = calls::position({other.a, other.b});
+        if (other.a && std::hypot(b.x - p.x, b.y - p.y) < std::hypot(o.x - p.x, o.y - p.y)) w = other;
+    }
     takeAway({w.a, w.b});
     game::logf("the same boat was there twice: one is taken away");
+}
+
+// When the player switches character, the game puts the vehicle the other one used last beside them once more. The boat that is out is still there, as this mod
+// keeps it, so it lay there twice, and the new one was no boat of the player's to this mod (seen 2026-12-26, B-067). Both have the number of the stored vehicle on them.
+void knowAgain(const calls::Handle& ped) {
+    static ULONGLONG next = 0;
+    const ULONGLONG t = GetTickCount64();
+    if (!g_out || t < next) return;
+    next = t + 1000;
+    const hooks::Twin w = hooks::withLook(g_out, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
+    const calls::Handle boat{w.a, w.b};
+    const auto number = [](const calls::Handle& h) { return host::native(0xCB9B2320262E3240ull, {h.a, h.b, kStoredAs}) & 0xFF ? host::native(0x889D0264BB249D8Dull, {h.a, h.b, kStoredAs}) & 0xFFFFFFFF : 0; };  // DECOR_EXIST_ON, DECOR_GET_INT
+    if (!boat) return;
+    const uint64_t is = number(boat);
+    const calls::Vec p = calls::position(ped), b = calls::position(boat);
+    if (!is || std::hypot(b.x - p.x, b.y - p.y) > 150) return;
+    calls::Handle again{};
+    calls::vehiclesNear(b.x, b.y, 60, [&](const calls::Handle& h) { if (!(h == boat) && !isMine(h) && number(h) == is && isBoat(h)) again = h; });
+    if (!again) return;
+    game::logf("the game has made boat %08X once more", g_out);
+    hooks::own(again.a, again.b, g_out);  // oneOfEach takes one of them away
 }
 
 // A boat that is not in use belongs in a marina. When the game finds no place for the vehicle in use it gives it the ordered one's, and that

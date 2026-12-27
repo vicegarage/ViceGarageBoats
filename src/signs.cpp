@@ -12,6 +12,7 @@
 #include "script_file.h"
 #include "shops.h"
 #include "sign_model.h"
+#include "wrap.h"
 
 namespace signs {
 namespace {
@@ -20,7 +21,7 @@ using Path = std::wstring;
 constexpr wchar_t kStore[] = L"\\data\\ttdb\\maps\\ttdb_maps_7_7.ttpf";  // the game's store of pictures that ours is added to, in memory only
 constexpr char kStoreName[] = "data\\ttdb\\maps\\ttdb_maps_7_7.ttpf";
 
-bool g_written = false;
+bool g_written = false, g_wrap = false;
 Path g_log;
 
 bool there(const Path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -115,22 +116,27 @@ const char* standIn(const Path& base, const Path& plugins) {
     if (!ok) DeleteFileW(to.c_str());
     return ok ? nullptr : "this disk can't hold the stand-in for the game's picture store";
 }
-// The picture in the form vise-textures reads: 512 bytes that say what it is and where it goes, then its data.
-Bytes picture() {
+Bytes resource(int id) {
     HMODULE m = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&picture), &m);
-    const HRSRC r = m ? FindResourceW(m, MAKEINTRESOURCEW(301), MAKEINTRESOURCEW(10)) : nullptr;  // RT_RCDATA
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&resource), &m);
+    const HRSRC r = m ? FindResourceW(m, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10)) : nullptr;  // RT_RCDATA
     const HGLOBAL g = r ? LoadResource(m, r) : nullptr;
     const auto* data = g ? static_cast<const uint8_t*>(LockResource(g)) : nullptr;
-    constexpr uint32_t kPieces[] = {0x10000, 0x10000, 0x40000, 0x100000};
-    if (!data || SizeofResource(m, r) != 0x160000) return {};
+    return data ? Bytes(data, data + SizeofResource(m, r)) : Bytes();
+}
+// A square picture in the form vise-textures reads: 512 bytes that say what it is and where it goes, then its data. big: 2048 points wide, else 1024.
+Bytes picture(int id, const char* name, bool big) {
+    constexpr uint32_t kPieces[] = {0x10000, 0x10000, 0x40000, 0x100000, 0x400000};
+    const Bytes data = resource(id);
+    const uint32_t size = big ? 0x560000u : 0x160000u, last = big ? 2047 : 1023;
+    if (data.size() != size) return {};
     Bytes d(512);
     memcpy(d.data(), "DGTX", 4), put(d, 4, 2u), put(d, 8, 2u), put(d, 12, 4096u);
-    put(d, 0x10, key64(kFace));
-    put(d, 0x18, 1023u | 1023u << 14 | 6u << 28), put(d, 0x1C, 0x0020031Bu), put(d, 0x20, 0x000F6D1Cu);  // 1024 x 1024, BC7, its smaller sizes
-    put(d, 0x28, 0x160000u), put(d, 0x2C, 4u), memcpy(&d[0x30], kPieces, sizeof(kPieces));
+    put(d, 0x10, key64(name));
+    put(d, 0x18, last | last << 14 | (big ? 7u : 6u) << 28), put(d, 0x1C, 0x0020031Bu), put(d, 0x20, 0x000F6D1Cu);  // its size, BC7, its smaller sizes
+    put(d, 0x28, size), put(d, 0x2C, big ? 5u : 4u), memcpy(&d[0x30], kPieces, big ? 20 : 16);
     put(d, 0xB0, static_cast<uint16_t>(sizeof(kStoreName) - 1)), memcpy(&d[0xB2], kStoreName, sizeof(kStoreName) - 1);
-    d.insert(d.end(), data, data + 0x160000);
+    d.insert(d.end(), data.begin(), data.end());
     return d;
 }
 
@@ -174,13 +180,13 @@ void setUp(int shop) {
     g_at = shop;
 }
 // Whether the picture is served: without it the boards would be blank. vise-textures only tells the log, VISE's own file beside it.
-Picture served() {
+Picture served(const char* file) {
     const File f(g_log, false);
     const int64_t size = f ? f.size() : -1;
     if (size <= 0 || size > 64 << 20) return Picture::unknown;
     std::string s(static_cast<size_t>(size), 0);
     if (!f.read(&s[0], s.size())) return Picture::unknown;
-    const std::string keys = std::string("served the keys of ") + kStoreName, added = "from vg_rubntug_face.dgtex";
+    const std::string keys = std::string("served the keys of ") + kStoreName, added = std::string("from ") + file;
     if (s.find(keys) != std::string::npos && s.find(added) != std::string::npos) return Picture::there;
     return s.find("[vise-textures] ") != std::string::npos && s.find("doing nothing") != std::string::npos ? Picture::missing : Picture::unknown;
 }
@@ -188,9 +194,9 @@ bool pictureThere(ULONGLONG now) {
     static ULONGLONG since = 0, next = 0;
     if (g_picture == Picture::unknown && now >= next) {
         if (!since) since = now;
-        next = now + 2000, g_picture = served();
+        next = now + 2000, g_picture = served("vg_rubntug_face.dgtex");
         if (g_picture == Picture::unknown && now - since > 60000) g_picture = Picture::missing;
-        if (g_picture == Picture::missing) game::logf("no signs at the boat shops in this session: VISE's vise-textures doesn't serve their picture");
+        if (g_picture == Picture::missing) game::logf("no signs at the boat shops in this session: VISE's vise-textures doesn't serve their picture (update VISE to 1.0.1 or later; enable_plugin_watch must be off in vise.ini)");
     }
     return g_picture == Picture::there;
 }
@@ -205,7 +211,7 @@ bool start() {
     const Path base = folderOf(at), plugins = base + L"\\plugins";
     g_log = base + L"\\vise.log";
     if (!there(plugins + L"\\vise-vfs.asi") || !there(plugins + L"\\vise-textures.asi")) return no("VISE's vise-vfs.asi or vise-textures.asi is missing");
-    const Bytes face = picture();
+    const Bytes face = picture(301, kFace, false);
     if (face.empty()) return no("the picture is missing");
     if (const char* why = standIn(base, plugins)) return no(why);
     for (const Path& p : {base + L"\\mods\\textures\\", plugins + L"\\.vise-hot\\mods\\textures\\"})  // the second is where vise-textures 0.1.0 looks
@@ -214,7 +220,27 @@ bool start() {
         const Path name = base + L"\\mods\\stream\\addon\\" + Path(b->name, b->name + strlen(b->name));
         if (!keep(name + L".zdr", model(*b)) || !keep(name + L"_types.ztyp", list(*b))) return no("the models can't be written");
     }
+    g_wrap = [&] {  // the truck's wrap, the same way
+        const Bytes sheet = picture(wrap::kResource, wrap::kFace, true);
+        bool ok = !sheet.empty();
+        for (const Path& p : {base + L"\\mods\\textures\\", plugins + L"\\.vise-hot\\mods\\textures\\"}) ok = ok && keep(p + L"vg_boathoes_wrap.dgtex", sheet);
+        for (int i = 0; i < wrap::kCount && ok; i++) {
+            const std::string name = std::string("vg_boathoes_wrap_") + wrap::kPieces[i].name;
+            const Bytes shell = resource(wrap::kResource + 1 + i), entry = resource(wrap::kResource + 21 + i);
+            const Path file = base + L"\\mods\\stream\\addon\\" + Path(name.begin(), name.end());
+            ok = !shell.empty() && !entry.empty() && keep(file + L".zdr", shell) && keep(file + L"_types.ztyp", entry);
+        }
+        return ok;
+    }();
+    if (!g_wrap) game::logf("no wrap on the delivery truck: it can't be written");
     return g_written = true;
+}
+bool wrapThere() {
+    static Picture known = Picture::unknown;
+    if (!g_wrap) return false;
+    if (known == Picture::unknown) known = served("vg_boathoes_wrap.dgtex");
+    if (known != Picture::there) game::logf("no wrap on the delivery truck: VISE's vise-textures doesn't serve its picture (update VISE to 1.0.1 or later; enable_plugin_watch must be off in vise.ini)");
+    return known == Picture::there;
 }
 
 void away() {

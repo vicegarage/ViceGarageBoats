@@ -9,6 +9,9 @@ namespace made {
 
 // Starts making the boat with that saved look at a place. False when the game cannot (no free setup, no task type); then nothing is held.
 bool start(uint32_t look, const calls::Vec& at, float heading);
+// The same for any vehicle, from its loaded model. It is this script's own, so it can be deleted: those VISE makes belong to nobody and never go (22 trucks drove around the
+// map after 22 deliveries, seen 2026-12-25).
+bool startModel(uint64_t model, const calls::Vec& at, float heading);
 // Each frame after start: 0 still being made, 1 made (out is the boat, with its look on), -1 the game refused it.
 int poll(calls::Handle& out);
 bool busy();

@@ -127,25 +127,33 @@ void end(bool givePreset) {
 
 bool busy() { return g_job.on; }
 
+static bool run(uint32_t look, uint32_t preset, uint64_t (&cells)[14], const calls::Vec& at, float heading) {
+    const uint32_t type = token();
+    if (!type) return game::logf("nothing can be made: no task type (thread %s)", g_extra < 0 ? "not found" : "found"), false;
+    cells[3] = 0xFFFFFFFF00000000ull, cells[10] = 0xBF80000000000000ull, cells[13] = type;
+    memcpy(&cells[4], &at, 12), memcpy(&cells[6], &heading, 4);
+    const uint64_t task = host::nativeN(kCreate, cells, 14);
+    g_job = {};
+    if (!task || !callTwo(where::kPin, g_job.holder, reinterpret_cast<void*>(task)) || !static_cast<uint32_t>(g_job.holder[0])) return g_job = {}, game::logf("nothing can be made: the game gave no task"), false;
+    g_job.look = look, g_job.preset = preset, g_job.on = true;
+    return true;
+}
+bool startModel(uint64_t model, const calls::Vec& at, float heading) {
+    if (g_job.on) return false;
+    uint64_t cells[14] = {model};
+    cells[7] = 0x10100;
+    return run(0, 0, cells, at, heading);
+}
 bool start(uint32_t look, const calls::Vec& at, float heading) {
     if (g_job.on) return false;
-    const uint32_t type = token();
-    if (!type) return game::logf("the boat cannot be made from its setup: no task type (thread %s)", g_extra < 0 ? "not found" : "found"), false;
     // A setup, as the game's delivery makes one (_BAKE_VEHICLE_SETUP_FROM_DATA): there are only 8, so it goes back as soon as the boat has its look.
     const uint32_t preset = static_cast<uint32_t>(host::native(0x07F708582FFBA237ull, {look, 0, 0}));
     if (!preset) return game::logf("the boat cannot be made from its setup: none free"), false;
-    uint64_t cells[14] = {preset, 0, 0, 0xFFFFFFFF00000000ull};
-    memcpy(&cells[4], &at, 12), memcpy(&cells[6], &heading, 4);
-    cells[7] = 0xFFFFFFFF00010000ull, cells[8] = 0x1010000000000ull, cells[9] = 1, cells[10] = 0xBF80000000000000ull, cells[13] = type;
-    const uint64_t task = host::nativeN(kCreate, cells, 14);
-    g_job = {};
-    g_job.look = look, g_job.preset = preset;
-    if (!task || !callTwo(where::kPin, g_job.holder, reinterpret_cast<void*>(task)) || !static_cast<uint32_t>(g_job.holder[0])) {
-        presetBack(preset), g_job = {};
-        return game::logf("the boat cannot be made from its setup: the game gave no task"), false;
-    }
-    g_job.on = true;
-    return true;
+    uint64_t cells[14] = {preset};
+    cells[7] = 0xFFFFFFFF00010000ull, cells[8] = 0x1010000000000ull, cells[9] = 1;
+    if (run(look, preset, cells, at, heading)) return true;
+    presetBack(preset);
+    return false;
 }
 
 int poll(calls::Handle& out) {
@@ -158,8 +166,9 @@ int poll(calls::Handle& out) {
         return g_job.on ? 0 : -1;
     }
     callTwo(where::kUnpin, g_job.holder, nullptr);
-    if (t.error || !(t.madeA || t.madeB)) return game::logf("the game did not make the boat from its setup"), end(true), -1;
+    if (t.error || !(t.madeA || t.madeB)) return game::logf("the game did not make it"), end(true), -1;
     out = {t.madeA, t.madeB};
+    if (!g_job.look) return end(false), 1;
     // _EQUIP_VEHICLE_SETUP_FORCED with the setup, as the delivery does: it gives the setup back too.
     const bool on = host::native(0x0BD67FB8D7739376ull, {out.a, out.b, g_job.look, g_job.preset, 1}) & 0xFF;
     game::logf("the boat is made from its setup %08X after %d frames; its look: %s", g_job.preset, g_job.frames, on ? "yes" : "NO");

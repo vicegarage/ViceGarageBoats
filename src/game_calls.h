@@ -48,10 +48,10 @@ inline boats::Eye eye() {
 // The vehicles round there. Never GET_CLOSEST_VEHICLE: it looks into each one, and one that is just being made or taken away makes it fail with the
 // game's lock in its hand, so that the game stands still for good (three times on 2026-12-21, once with the model given). This only lists them.
 template <class Each>
-void vehiclesNear(float x, float y, float radius, Each each) {
+void vehiclesNear(float x, float y, float radius, Each each, float z = 0) {  // z: the water's, unless told
     const uint64_t set = static_cast<uint32_t>(host::native(0xCCDFF9A55E50E9F7ull, {0}));  // CREATE_ITEMSET
     if (!set) return;
-    const uint32_t n = static_cast<uint32_t>(host::native(0xF9ACE1E1A64A83B4ull, {two(x, y), bits(0), bits(radius), set, 2}));  // _GET_ENTITIES_NEAR_POINT: vehicles
+    const uint32_t n = static_cast<uint32_t>(host::native(0xF9ACE1E1A64A83B4ull, {two(x, y), bits(z), bits(radius), set, 2}));  // _GET_ENTITIES_NEAR_POINT: vehicles
     for (uint32_t i = 0; i < n && i < 256; i++) {
         Handle h;
         h.a = host::native(0xE8C8E64C1A873751ull, {static_cast<uint32_t>(host::native(0xF05489EDD8A5D1D3ull, {i, set}))}, &h.b);  // _GET_VEHICLE_FROM_INDEXED_ITEM, GET_INDEXED_ITEM_IN_ITEMSET

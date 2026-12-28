@@ -11,7 +11,7 @@ template <class T> T at(const uint8_t* p) {
     return v;
 }
 
-struct Image { const uint8_t* at; uint32_t size, code, codeEnd, list, listSize; };
+struct Image { const uint8_t* at; uint32_t size, code, codeEnd, list, listSize, dataEnd; };
 
 bool read(const uint8_t* p, Image& i) {
     if (!p || at<uint16_t>(p) != 0x5A4D) return false;
@@ -36,7 +36,7 @@ uint64_t sumOf(const Image& i, uint32_t f, uint32_t size) {
         if (k + 5 <= size) {
             const int64_t to = int64_t(f) + k + 5 + at<int32_t>(b + k + 1);
             const bool jump = (b[k] == 0xE8 || b[k] == 0xE9) && to >= i.code && to < i.codeEnd && !(to >= f && to < int64_t(f) + size);
-            const bool data = (b[k] & 0xC7) == 5 && to >= i.codeEnd && to < i.size;
+            const bool data = (b[k] & 0xC7) == 5 && to >= i.codeEnd && to < i.dataEnd;
             if (jump || data) {
                 for (int z = 0; z < 4; z++) add(0);
                 k += 5;
@@ -50,11 +50,12 @@ uint64_t sumOf(const Image& i, uint32_t f, uint32_t size) {
 
 }  // namespace
 
-bool all(const uint8_t* image, const Print* prints, int printCount, const From* from, int places, uint32_t* out, int& bad) {
+bool all(const uint8_t* image, const Print* prints, int printCount, const From* from, int places, uint32_t* out, int& bad, uint32_t dataEnd) {
     constexpr int kMost = kMostPrints;
     Image i{};
     bad = -1;
     if (printCount > kMost || !read(image, i)) return false;
+    i.dataEnd = dataEnd ? dataEnd : i.size;
     uint32_t found[kMost] = {};
     int times[kMost] = {};
     for (uint32_t o = 0; o + 12 <= i.listSize; o += 12) {

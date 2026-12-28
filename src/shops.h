@@ -11,6 +11,8 @@ struct Garage {
                                  // as cars do (the user, 2026-12-21)
     float cx, cy, cz, tx, ty, tz;  // the camera inside, and what it looks at, for a trailer standing at x, y (chosen from pictures, 2026-12-21)
     float door, back;            // m from x, y to the door, along heading, and to the back wall, the other way (measured 2026-12-21)
+    float light = 1;             // how much stronger than usual the work light has to be
+    struct { float x, y, z, tx, ty, tz; } whole{};  // where the camera shows the whole boat from, when not from cx, cy, cz; a part's view is still chosen with those
 };
 // Where a trailer and its boat stand in a garage, along the heading from x, y, from the models' lengths (their own low and high y).
 // The boat lies in the middle of the trailer's bed: from its rear to the winch post, 1.2 m short of its front. The two stay at x, y (where the camera
@@ -24,6 +26,7 @@ constexpr Stand standIn(const Garage& g, float tLow, float tHigh, float bLow, fl
     const float lo = -g.back + kRoom - rear, hi = g.door - kRoom - front, at = 0 < lo ? lo : 0 > hi ? hi : 0;
     return {lo <= hi, at, at + o};
 }
+constexpr float kRadius = 22, kSpeed = 4, kGone = 40;  // m, m/s, m: a wide area in front of the shop (the user, 2026-12-21: not so far in)
 struct Shop {
     const char* name;
     float x, y, heading;  // where the boat lies: degrees, 0 north, turning left
@@ -31,6 +34,7 @@ struct Shop {
     Garage garage;
     float out;            // how much farther out, ahead of the bow, it lies while its lights are looked at
     struct { float x, y, z, heading; } onFoot;  // on the ground before the hall: where somebody stands who has sold the boat
+    float radius = kRadius;  // smaller where berths are near: driving out of one must not open the menu
 };
 // Measured in the game with a boat of 9 m in each. Door and back wall (2026-12-21): rays from the spot where nothing stood in the way, and pictures
 // along the heading; a little short where the halls are full of things.
@@ -41,6 +45,9 @@ inline constexpr Shop kAll[] = {
     {"Rub 'n' Tug Marine - Slipway", 738, -1746, 0, 35, {752.15f, -1782.06f, 1.88f, 45, 743.8f, -1782.91f, 4.08f, 755.61f, -1778.45f, 3.18f, 7.3f, 9.9f}, 0, {748, -1772, 3, 45}},  // Versal Marine
     {"Rub 'n' Tug Marine - North Slipway", -1155, 7663, 330, 35, {-1169.26f, 7628.86f, 2.91f, 5.3f, -1176.22f, 7633.53f, 5.11f, -1164.29f, 7629.42f, 4.21f, 7.3f, 10.4f}, 0, {-1172, 7634, 4, 5}},  // Overkeel Boatyard
     {"Rub 'n' Tug Marine - Piers", -6637, 3056, 45, 35, {-6638.78f, 3017.36f, 3.08f, 184, -6631.92f, 3012.53f, 5.28f, -6643.76f, 3016.92f, 4.38f, 6.3f, 14}, 0, {-6628.5f, 3031, 4, 184}},  // Hargrove Service Co.
+    // Brian's Boat Works, in the mouth of its channel: farther in the game has a seaplane. Its hall's door stays shut (2026-12-27):
+    // from as far out as in the others the whole boat was behind the front wall (2026-12-28).
+    {"Rub 'n' Tug Marine - Brian's Marina", -2553, -5757, 0, 35, {-2541, -5835.5f, 3.2f, 0, -2547.5f, -5830.2f, 5.4f, -2536, -5835.4f, 4.5f, 6.3f, 24, 7, {-2547.5f, -5832.5f, 5.4f, -2536, -5835.7f, 4.3f}}, 0, {-2541, -5825, 3.2f, 0}, 15},
 };
 inline constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
 // How much farther out, ahead of its bow, a long boat lies than one of 10 m, so that its stern is where that one's is: clear of the ramp and the
@@ -51,9 +58,9 @@ constexpr float farther(const Shop& s, float length, float width = 0) { return l
 // The shops as places on the map, among the game's Pay 'n' Sprays (the user, 2026-12-22: in the map's filters and search, with what a
 // Pay 'n' Spray shows). Our own place ids, which are also the texts of their names, named by area as the game names its Pay 'n' Sprays.
 // Southwind and Port Gellhorn: the game's shops beside them say so; Tequesta and Millport: the nearest named shops, 1.2-1.7 km away.
-inline constexpr uint32_t kPlaces[] = {0x7647B5C1, 0x7647B5C2, 0x7647B5C3, 0x7647B5C4};
+inline constexpr uint32_t kPlaces[] = {0x7647B5C1, 0x7647B5C2, 0x7647B5C3, 0x7647B5C4, 0x7647B5C5};
 inline constexpr const char* kMapNames[] = {"Rub 'n' Tug Marine - Southwind", "Rub 'n' Tug Marine - Tequesta", "Rub 'n' Tug Marine - Millport",
-                                            "Rub 'n' Tug Marine - Port Gellhorn"};
+                                            "Rub 'n' Tug Marine - Port Gellhorn", "Rub 'n' Tug Marine - Key Lento"};
 static_assert(sizeof(kPlaces) / sizeof(kPlaces[0]) == kCount && sizeof(kMapNames) / sizeof(kMapNames[0]) == kCount);
 // What the map says about them, in place of a Pay 'n' Spray's words. The key is our own text's (joaat "vicegarageboats_shop_about").
 inline constexpr uint32_t kAboutKey = 0x2F339D60;
@@ -69,8 +76,6 @@ constexpr int byPlace(uint32_t place) {
         if (kPlaces[i] == place) return i;
     return -1;
 }
-constexpr float kRadius = 22, kSpeed = 4, kGone = 40;  // m, m/s, m: a wide area in front of the shop (the user, 2026-12-21: not so far in)
-
 // The shop whose menu opens now, or -1. Once it has been open, or could not open, the boat has to leave before it opens again.
 class Gate {
 public:
@@ -80,7 +85,7 @@ public:
         for (int i = 0; i < kCount; i++)
             if (const float m = std::hypot(kAll[i].x - x, kAll[i].y - y); m < d) d = m, at = i;
         if (d > kGone) shut_ = false;
-        if (shut_ || d > kRadius || !(speed <= kSpeed)) return -1;
+        if (shut_ || d > kAll[at].radius || !(speed <= kSpeed)) return -1;
         shut_ = true;
         return at;
     }

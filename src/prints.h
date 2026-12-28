@@ -5,6 +5,7 @@
 
 namespace where {
 enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kGroupMembers, kLocationTypeData, kLocationCoords, kBlipForLocation, kLocationNameHash, kLocationDiscovered, kSetLocations, kLocationEntryCount, kLocationUnseen, kHighlightLocation, kViewedLocation, kFilterRecord, kPlaceOfBlip, kPlaceOfBlipAndIndex, kEstateSpots, kEstateFree, kPlaceFlags, kBlipPicture, kMakeText, kIconWithStyle, kListTold, kPlaces };
+constexpr uint32_t kImageSize = 0xB06D000;  // of the game these were made from
 constexpr find::Print kPrints[] = {
     {0x4C, 0x4C, 0xAD306D49FFB58B16ull},
     {0xF03, 0xF03, 0xD9404969FD84BE12ull},

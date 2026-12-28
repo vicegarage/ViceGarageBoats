@@ -52,7 +52,7 @@ bool show(int marina) {
     constexpr int kSide = 512;
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&nameOf), &self);
-    const HRSRC found = FindResourceW(self, MAKEINTRESOURCEW(marinas::kAll[marina].home), MAKEINTRESOURCEW(10));  // 10: RCDATA
+    const HRSRC found = FindResourceW(self, MAKEINTRESOURCEW(marina + 2), MAKEINTRESOURCEW(10));  // 10: RCDATA
     const HGLOBAL held = found && SizeofResource(self, found) == kSide * kSide / 2 ? LoadResource(self, found) : nullptr;
     const void* stored = held ? LockResource(held) : nullptr;
     if (!stored) return false;
@@ -61,7 +61,7 @@ bool show(int marina) {
     std::vector<uint8_t> p(size_t{kSide} * kSide * 4);
     paint::unpack(static_cast<const uint8_t*>(stored), kSide, kSide, p.data());
     char name[40];
-    snprintf(name, sizeof(name), "vicegarage_marina_%d", marinas::kAll[marina].home);
+    snprintf(name, sizeof(name), "vicegarage_marina_%d", marina + 2);
     uint64_t key = 0;
     const vise_status_t r = api->picture_rgba(api->ctx, name, kSide, kSide, p.data(), p.size(), &key);
     QueryPerformanceCounter(&b), QueryPerformanceFrequency(&f);

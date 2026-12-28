@@ -38,7 +38,8 @@ using Find = Text* (*)(uint32_t tables, void* list, uint32_t key);
 Find o_find;
 // The texts in add()'s memory: the marinas' names, the boat shops' names, what the map says about the shops.
 constexpr int kShopText = marinas::kCount, kAboutText = kShopText + shops::kCount, kGroupText = kAboutText + 1;
-static_assert((kGroupText + 1) * sizeof(Text) <= 0x400 && 0xB00 + sizeof(shops::kGroupName) <= 0xC00 && 0xA00 + shops::kCount * 64 <= 0xC00 &&
+constexpr int kShopWords = 0xA00, kGroupWords = 0xB80, kAboutWords = 0xC00;  // where in it: the shops' names 64 bytes each, then their group's
+static_assert((kGroupText + 1) * sizeof(Text) <= 0x400 && kShopWords + shops::kCount * 64 <= kGroupWords && kGroupWords + sizeof(shops::kGroupName) <= kAboutWords &&
                   sizeof(shops::kAbout) <= 0x400, "the texts overlap in add()'s memory");
 // The game's words about a garage on the map, and ours for a marina. Ours have ids of their own, from kBerthWord on: the map makes a card's
 // texts from their ids, so the one it asks for is changed there.
@@ -153,15 +154,15 @@ const char* add() {
         g_ours[i].words = words;
     }
     for (int i = 0; i < shops::kCount; i++) {
-        char* words = reinterpret_cast<char*>(m + 0xA00 + i * 64);
+        char* words = reinterpret_cast<char*>(m + kShopWords + i * 64);
         strcpy_s(words, 64, shops::kMapNames[i]);
         g_ours[kShopText + i].words = words;
     }
-    char* about = reinterpret_cast<char*>(m + 0xC00);
+    char* about = reinterpret_cast<char*>(m + kAboutWords);
     strcpy_s(about, 0x400, shops::kAbout);
     g_ours[kAboutText].words = about;
-    char* group = reinterpret_cast<char*>(m + 0xB00);
-    strcpy_s(group, 0x100, shops::kGroupName);
+    char* group = reinterpret_cast<char*>(m + kGroupWords);
+    strcpy_s(group, kAboutWords - kGroupWords, shops::kGroupName);
     g_ours[kGroupText].words = group;
     if (const char* why = over::hook(where::rva(where::kListTold), &hkListTold, &o_listTold)) game::logf("the realty app says parking spots of the marinas: %s", why);
     if (const char* why = over::hook(where::rva(where::kFindText), &hkFind, &o_find)) return why;

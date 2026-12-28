@@ -27,10 +27,11 @@ local WHITE, INK = { 249, 249, 249, 1 }, { 26, 26, 34, 1 }
 local OFF, NIGHT = { 249, 249, 249, 0.5 }, { 31, 32, 44, 1 }
 local LILAC = { 190, 130, 250, 1 }
 -- The game reads its own controls under the menu: they are off while it is open. Keyboard and pad are read past them.
+-- The last one is INPUT_REVEAL_HUD: Down on the pad brought the game's own money up over the bank's (B-113).
 local GAME_KEYS = {
     0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05CA7C52, 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4, 0x65F9EC5B, 0x82A9B758,
     0xDEB34313, 0x43DBF61F, 0x37933367, 0xC7B5340A, 0x308588E6, 0x22A3B800, 0x156F7119, 0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0,
-    0x771D6E13, 0x7C0162C0, 0xCBD5B26E, 0xE624C062, 0xE885EF16, 0x110AD1D2, 0x91E9231C, 0x17BEC168,
+    0x771D6E13, 0x7C0162C0, 0xCBD5B26E, 0xE624C062, 0xE885EF16, 0x110AD1D2, 0x91E9231C, 0x17BEC168, 0xCF8A4ECA,
 }
 local SHOWN = 8  -- rows at once
 

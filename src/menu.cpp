@@ -1,8 +1,12 @@
 #include "menu.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <utility>
+
+#include <windows.h>
 
 #include "family.h"
 #include "marinas.h"
@@ -13,43 +17,42 @@
 namespace menu {
 namespace {
 
-using marinas::kAll;
-using marinas::kCount;
-std::atomic<State> g_state[kCount];
-std::atomic<bool> g_want[kCount];
-constexpr int kFee = kCount, kFuel = kFee + 1, kDefaults = kFuel + 1;  // the rows below the marinas
+std::atomic<bool> g_done[marinas::kCount];
+constexpr int kFee = 0, kFuel = 1, kRows = 2;
 
-void dollars(char (&to)[32], uint32_t n) {  // $1,000,000
-    if (n >= 1000000) snprintf(to, sizeof(to), "$%u,%03u,%03u", n / 1000000, n / 1000 % 1000, n % 1000);
-    else if (n >= 1000) snprintf(to, sizeof(to), "$%u,%03u", n / 1000, n % 1000);
-    else snprintf(to, sizeof(to), "$%u", n);
+// The two rows on top, when a save lost something: bring it back, forget it.
+struct Top { int count = 0; std::string label, note, ask, forget; };
+SRWLOCK g_lock = SRWLOCK_INIT;
+Top g_missing;
+std::vector<Earlier> g_earlier;
+std::vector<uint32_t> g_shown;  // the lists as the app shows them now; the script's thread only, as rows and press are
+std::atomic<int> g_top{0};      // how many rows it shows on top
+std::atomic<ULONGLONG> g_moved{0};  // when that changed
+std::atomic<uint64_t> g_asked{0};  // what << 32 | when
+void ask(What what, uint32_t when = 0) { g_asked = static_cast<uint64_t>(what) << 32 | when; }
+int top(family::Row* out) {
+    AcquireSRWLockShared(&g_lock);
+    const Top t = g_missing;
+    ReleaseSRWLockShared(&g_lock);
+    for (int i = 0; i < t.count; i++) {
+        family::Row& r = out[i] = {sizeof(family::Row), 0};
+        snprintf(r.label, sizeof(r.label), "%s", i ? "Forget them" : t.label.c_str());
+        snprintf(r.note, sizeof(r.note), "%s", i ? "For boats and marinas you don't want back." : t.note.c_str());
+        const std::string& ask = i ? t.forget : t.ask;
+        if (ask.empty()) continue;
+        r.does = family::kCanSelect;
+        snprintf(r.select, sizeof(r.select), "%s", i ? "forget them" : "bring them back");
+        snprintf(r.ask, sizeof(r.ask), "%s", ask.c_str());
+    }
+    return t.count;
 }
 
 int32_t rows(family::Row* out, int32_t room) {
-    if (room <= kDefaults) return 0;
+    if (room < kRows + 2 + kMostEarlier) return 0;
+    const int above = top(out);
+    if (g_top.exchange(above) != above) g_moved = GetTickCount64();
+    out += above;
     const settings::Settings s = settings::now();
-    for (int g = 0; g < kCount; g++) {
-        family::Row& r = out[g] = {sizeof(family::Row), family::kCanChange | family::kSlider};
-        r.place = sale::pricePlace(s.dollars[g]);
-        const State is = g_state[g];
-        const bool coming = g_want[g] && is != State::owned;
-        snprintf(r.label, sizeof(r.label), "%s", kAll[g].name);
-        int berths = 0;
-        for (int z = 0; z < sizes::kCount; z++) berths += marinas::countOf(kAll[g], static_cast<sizes::Size>(z));
-        // "|": the app's list shows what follows in the price's place
-        snprintf(r.state, sizeof(r.state), "%d berths%s", berths, coming ? "|Yours soon" : is == State::owned ? "|Owned" : is == State::forSale ? "  \u00b7  For sale" : is == State::notYet ? "  \u00b7  Not on sale yet" : "");
-        dollars(r.value, s.dollars[g]);
-        char spots[48];
-        marinas::berthsText(kAll[g], spots, sizeof(spots));
-        if (coming) snprintf(r.note, sizeof(r.note), "Yours as soon as you are back in the game.");
-        else if (is == State::owned) snprintf(r.note, sizeof(r.note), "%s. Yours in this save.", spots);
-        else if (is == State::notYet) snprintf(r.note, sizeof(r.note), "%s. In the realty app from home %d on.", spots, kAll[g].home);
-        else snprintf(r.note, sizeof(r.note), "%s. For sale in the realty app.", spots);
-        if (coming || is == State::owned || is == State::unknown) continue;
-        r.does |= family::kCanSelect;
-        snprintf(r.select, sizeof(r.select), "get it for free");
-        snprintf(r.ask, sizeof(r.ask), "Get %s for free? It will be yours in this save, as if you had bought it.", kAll[g].name);
-    }
     family::Row& f = out[kFee] = {sizeof(family::Row), family::kCanChange};
     snprintf(f.label, sizeof(f.label), "Registering a boat");
     s.registering ? snprintf(f.value, sizeof(f.value), "%u%%", s.registering) : snprintf(f.value, sizeof(f.value), "Free");
@@ -60,31 +63,36 @@ int32_t rows(family::Row* out, int32_t room) {
     snprintf(u.value, sizeof(u.value), "%s", s.fuel ? "On" : "Off");
     snprintf(u.options, sizeof(u.options), "On|Off");
     snprintf(u.note, sizeof(u.note), "Boats use up fuel. Stop beside a pump on a dock to fill up.");
-    family::Row& r = out[kDefaults] = {sizeof(family::Row), family::kCanSelect};
-    snprintf(r.label, sizeof(r.label), "Restore default prices");
-    snprintf(r.note, sizeof(r.note), "The marina prices and the fee back to what they were.");
-    snprintf(r.select, sizeof(r.select), "restore");
-    snprintf(r.ask, sizeof(r.ask), "Put all prices for boats back to the defaults?");
-    return kDefaults + 1;
+    AcquireSRWLockShared(&g_lock);
+    const std::vector<Earlier> lists = g_earlier;
+    ReleaseSRWLockShared(&g_lock);
+    std::vector<uint32_t> shown;
+    for (const Earlier& e : lists) {
+        family::Row& r = out[kRows + shown.size()] = {sizeof(family::Row), family::kCanSelect};
+        snprintf(r.label, sizeof(r.label), "%s", lost_texts::label(e.missing).c_str());
+        snprintf(r.state, sizeof(r.state), "%s", e.state.c_str());
+        snprintf(r.note, sizeof(r.note), "%s", lost_texts::note(e.missing).c_str());
+        snprintf(r.select, sizeof(r.select), "bring them back");
+        snprintf(r.ask, sizeof(r.ask), "%s", lost_texts::ask(e.missing).c_str());
+        shown.push_back(e.when);
+    }
+    if (shown != g_shown) g_shown = shown, g_moved = GetTickCount64();
+    return above + kRows + static_cast<int32_t>(shown.size());
 }
 
 void press(int32_t row, int32_t key) {
-    if (row < 0 || row > kDefaults) return;
-    settings::Settings s = settings::now();
-    const int way = key == family::kRight ? 1 : -1;
-    if (row == kDefaults) {
-        const settings::Settings d = settings::defaults();
-        memcpy(s.dollars, d.dollars, sizeof(s.dollars)), s.registering = d.registering;
-    } else if (key == family::kSelect) {
-        if (row < kCount) g_want[row] = true;
+    if (GetTickCount64() - g_moved < 700) return;  // the app still showed the rows as they were before: another one would be hit
+    if (row >= 0 && row < g_top) {
+        if (key == family::kSelect) ask(row ? What::forget : What::bring);
         return;
-    } else if (row == kFee) {
-        s.registering = way < 0 ? (s.registering > sale::kPercentStep ? s.registering - sale::kPercentStep : 0) : s.registering + sale::kPercentStep < sale::kMostPercent ? s.registering + sale::kPercentStep : sale::kMostPercent;
-    } else if (row == kFuel) {
-        s.fuel = !s.fuel;
-    } else {
-        s.dollars[row] = sale::otherPrice(s.dollars[row], way);
     }
+    row -= g_top;
+    if (row >= kRows && row - kRows < static_cast<int32_t>(g_shown.size()) && key == family::kSelect) return ask(What::earlier, g_shown[row - kRows]);
+    if (row < 0 || row >= kRows || key == family::kSelect) return;
+    settings::Settings s = settings::now();
+    if (row == kFuel) s.fuel = !s.fuel;
+    else if (key == family::kRight) s.registering = s.registering + sale::kPercentStep < sale::kMostPercent ? s.registering + sale::kPercentStep : sale::kMostPercent;
+    else s.registering = s.registering > sale::kPercentStep ? s.registering - sale::kPercentStep : 0;
     settings::set(s);
 }
 
@@ -96,11 +104,29 @@ void join(const char* version) {
     snprintf(g_section.version, sizeof(g_section.version), "%s", version);
     family::join(&g_section);
 }
-void set(int marina, State s) { g_state[marina] = s; }
-bool wanted(int marina) { return g_want[marina]; }
-void done(int marina) { g_want[marina] = false; }
+void missing(const lost_texts::Count& c, bool bringing) {
+    Top t;
+    if (bringing) t.count = 1, t.label = "Bringing them back...", t.note = "One moment.";
+    else if (c.any()) t.count = 2, t.label = lost_texts::label(c), t.note = lost_texts::note(c), t.ask = c.can() ? lost_texts::ask(c) : "", t.forget = lost_texts::forget(c);
+    AcquireSRWLockExclusive(&g_lock);
+    g_missing = std::move(t);
+    ReleaseSRWLockExclusive(&g_lock);
+}
+Ask asked() {
+    const uint64_t a = g_asked.exchange(0);
+    return {static_cast<What>(a >> 32), static_cast<uint32_t>(a)};
+}
+void earlier(const std::vector<Earlier>& all) {
+    std::vector<Earlier> some(all.begin(), all.begin() + std::min<size_t>(all.size(), kMostEarlier));
+    AcquireSRWLockExclusive(&g_lock);
+    g_earlier.swap(some);
+    ReleaseSRWLockExclusive(&g_lock);
+}
+bool wanted(int marina) { return !g_done[marina] && settings::isFree(settings::now(), marina); }
+void done(int marina) { g_done[marina] = true; }
 void forget() {
-    for (int g = 0; g < kCount; g++) g_want[g] = false, g_state[g] = State::unknown;
+    g_asked = 0;
+    for (std::atomic<bool>& d : g_done) d = false;
 }
 
 }  // namespace menu

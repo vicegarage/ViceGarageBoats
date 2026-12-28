@@ -6,6 +6,7 @@
 
 #include "game.h"
 #include "game_calls.h"
+#include "pay_rules.h"
 #include "where.h"
 #include "rows.h"
 
@@ -191,15 +192,16 @@ bool spend(uint32_t inventory, const owned::Money& money, uint32_t dollars) {
     return status == 5;
 }
 
-// Recorded when the game's shop bought a Mule (2026-12-22): one batch takes the item out and pays. With 545AA73A as the last word the game pays its own
-// price; 0: nothing. The type record must be this one: with the award's the game stops.
-bool remove(uint32_t inventory, const owned::Vehicle& v) {
+// Recorded when the game's shop bought a Mule (2026-12-22): one batch takes the item out and pays the game's own price for it. 545AA73A, the last word:
+// into the bank. With 0 it goes into the wallet, up to its $20,000 (B-117); there is no way without a payment, the game refuses all others (status 6).
+// The type record must be this one: with the award's the game stops.
+bool sellOff(uint32_t inventory, const owned::Vehicle& v) {
     if (!ready()) return false;
     alignas(16) static uint32_t m[64], info[32];
     memset(m, 0, sizeof(m)), memset(info, 0, sizeof(info));
     constexpr uint32_t kReason = 0x644AFCBE;
     memcpy(m, &g_types[7].found, 8), memcpy(info, &g_types[1].found, 8);
-    m[2] = kReason, m[4] = 0x74B31BE3, m[5] = 0x80000000, m[7] = v.idLo, m[8] = v.idHi, m[9] = v.key, m[10] = 1, m[11] = 0xB5A20449;
+    m[2] = kReason, m[4] = 0x74B31BE3, m[5] = 0x80000000, m[7] = v.idLo, m[8] = v.idHi, m[9] = v.key, m[10] = 1, m[11] = 0xB5A20449, m[12] = 0x545AA73A;
     const uint64_t batch = host::native(0x63DA4F4BDF9233AAull, {s32(inventory), s32(kReason), s32(0xFFFFFFFF)});
     host::native(0x3478D513180FEE2Full, {batch, reinterpret_cast<uint64_t>(m)});
     host::native(0xDBEAF62AAB3C57DDull, {batch, reinterpret_cast<uint64_t>(info)});
@@ -209,9 +211,41 @@ bool remove(uint32_t inventory, const owned::Vehicle& v) {
     if (status != 5) game::logf("%08X could not be taken out of the records: status %d", v.key, status);
     return status == 5;
 }
-bool pay(uint32_t, uint32_t dollars) {
-    addCash(dollars);
-    return true;
+namespace {
+struct TheBank {
+    uint8_t* base;
+    pay_rules::Held held() {
+        owned::Money m;
+        const bool found = owned::money(base, m);
+        return {found, m.count, m.dollars};
+    }
+    void add(int64_t dollars) { addCash(dollars); }
+    int64_t credit(int64_t dollars) { return static_cast<int64_t>(host::native(0x56495345424B4352ull, {static_cast<uint64_t>(dollars)})); }  // VISE::_BANK_CREDIT
+    bool reaches(uint64_t dollars) {
+        for (const ULONGLONG end = GetTickCount64() + 5000; held().dollars < dollars; host::wait(0))
+            if (GetTickCount64() >= end) return false;
+        return true;
+    }
+};
+}  // namespace
+bool canPay(const owned::Money& m) {
+    const pay_rules::Held h{true, m.count, m.dollars};
+    return pay_rules::open(h, h.stacks ? 0 : static_cast<int64_t>(host::native(0x56495345424B524Dull, {})));  // VISE::_BANK_ROOM
+}
+bool pay(uint8_t* base, uint32_t dollars) {
+    TheBank bank{base};
+    const pay_rules::Held was = bank.held();
+    const bool paid = pay_rules::pay(bank, dollars);
+    game::logf("$%u %s: the bank had $%llu in %d stacks, now $%llu", dollars, paid ? "paid" : "could NOT be paid", static_cast<unsigned long long>(was.dollars), was.stacks,
+               static_cast<unsigned long long>(bank.held().dollars));
+    return paid;
+}
+bool settle(uint8_t* base, uint64_t was, uint32_t full, uint32_t dollars) {
+    TheBank bank{base};
+    const bool right = pay_rules::settle(bank, was, full, dollars);
+    game::logf("$%u %s: the bank had $%llu, the game paid $%u, now $%llu", dollars, right ? "paid" : "NOT seen in the bank", static_cast<unsigned long long>(was), full,
+               static_cast<unsigned long long>(bank.held().dollars));
+    return right;
 }
 
 bool move(uint32_t inventory, uint32_t itemLo, uint32_t itemHi, uint32_t parentLo, uint32_t parentHi, uint32_t slot) {

@@ -467,8 +467,9 @@ void keepShops() {
     constexpr uint32_t kSprite = 0xB3C891A9;  // blip_store_mod_boat: the anchor in the game's texture set "blips"
     constexpr char kKept[] = "ViceGarageBoats-shopicons";
     constexpr int kIcons = shops::kCount + 1;  // the shops', then the group's
-    std::atomic<int32_t>* const ids[kIcons] = {&g_shopIcon[0], &g_shopIcon[1], &g_shopIcon[2], &g_shopIcon[3], &g_groupIcon};
-    static_assert(shops::kCount == 4);
+    std::atomic<int32_t>* ids[kIcons];
+    for (int i = 0; i < shops::kCount; i++) ids[i] = &g_shopIcon[i];
+    ids[shops::kCount] = &g_groupIcon;
     static bool read = false;
     static DWORD at = 0;
     if (!read) {

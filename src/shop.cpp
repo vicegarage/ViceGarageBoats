@@ -14,6 +14,7 @@
 #include "gifts.h"
 #include "hooks.h"
 #include "listing.h"
+#include "lost_boats.h"
 #include "mods.h"
 #include "owned.h"
 #include "paint_rgb.h"
@@ -533,7 +534,9 @@ sight::Shot whole(bool plain = false) {  // plain: where it is without a view ma
     if (sight::Shot o; !plain && own("main", 0, o)) return o;
     const shops::Shop& s = shops::kAll[g_open.shop];
     if (!g_open.inside()) return inWater();
-    sight::Shot w = inGarage(s.garage, g_open.length, g_open.along);
+    shops::Garage g = s.garage;
+    if (const auto& o = g.whole; !plain && o.z) g.cx = o.x, g.cy = o.y, g.cz = o.z, g.tx = o.tx, g.ty = o.ty, g.tz = o.tz;
+    sight::Shot w = inGarage(g, g_open.length, g_open.along);
     if (g_open.length < 6) {  // a small one from nearer by, else it is lost in the hall
         const float k = std::fmax(g_open.length / 6, .5f);
         const sight::Vec b{g_open.stand.x, g_open.stand.y, g_open.stand.z};
@@ -664,7 +667,7 @@ void workLight() {
     if (!g_open.handle || g_list == Where::lights) return;
     const sight::Vec e = g_open.now.eye, way = g_open.now.aim - e, p = e + way * .25f + sight::Vec{0, 0, .8f};
     const float reach = std::fmax(sight::len(way), 2.f);
-    host::native(0xF206D80B2D261FB3ull, {calls::two(p.x, p.y), bits(p.z), 255, 244, 228, bits(reach * 2.2f + 4), bits(2.0f + reach * reach * kWork)});  // DRAW_LIGHT_WITH_RANGE
+    host::native(0xF206D80B2D261FB3ull, {calls::two(p.x, p.y), bits(p.z), 255, 244, 228, bits(reach * 2.2f + 4), bits((2.0f + reach * reach * kWork) * shops::kAll[g_open.shop].garage.light)});  // DRAW_LIGHT_WITH_RANGE
 }
 // A boat's lights burn only while its engine runs (seen at night, 2026-12-23): in the garage nobody is at the wheel, so it runs while lights are looked at.
 // Lights just tried on stay dark until it is told again: a few times a second. A running engine wears (0.2% a second, 2026-12-23): it gets back
@@ -1414,6 +1417,7 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
     wire::Row& sell = s.service[3];
     set(sell.id, "sell"), set(sell.label, "Sell"), set(sell.title, "Sell"), set(sell.desc, "Sell a vehicle to make money."), set(sell.act, "SELL");
     if (const uint32_t get = salePrice(); !get) locked(sell, "This boat can't be sold");
+    else if (!gifts::canPay(m)) locked(sell, "You have no bank account yet"), g_asked = false;
     else {
         wire::dollars(sell.price, sizeof(sell.price), get, "+ $"), set(sell.status, "Can be sold");
         if (g_asked) wire::dollars(s.ask, sizeof(s.ask), get, "SELL FOR $"), strcat_s(s.ask, "?");
@@ -1525,19 +1529,25 @@ void close() {
     g_open = {}, g_was = {}, g_page = Page::none, g_list = Where::hidden, g_hover = -1, g_gate.shut();
 }
 
-// The boat is sold: its record goes, the money comes, and the player stands before the hall. Nothing is paid when the game keeps the record.
-void sellIt(uint8_t* base, uint32_t inventory) {
+// The boat is sold: the money comes, its record goes, and the player stands before the hall. No money, no sale: the boat stays (B-111). When the game
+// keeps the record the money goes back.
+void sellIt(uint8_t* base) {
     const uint32_t get = salePrice(), look = hooks::lookOf(g_open.boat.a, g_open.boat.b);
     const boats::Kind* kind = dock::kindOf(g_open.boat);
     g_asked = false;
-    if (!get || !kind) return host::subtitle("The boat could not be sold.");
+    const owned::Vehicle* v = look && owned::read(base, g_all) ? g_all.byLook(look) : nullptr;
+    if (!get || !kind || (look && !v) || (!look && !gifts::pay(base, get))) return host::subtitle("The boat could not be sold.");
     if (look) {
-        const owned::Vehicle* v = owned::read(base, g_all) ? g_all.byLook(look) : nullptr;
-        if (!v || !gifts::remove(v->inventory, *v)) return host::subtitle("The boat could not be sold.");
-        upgrades::set(look, {});
+        owned::Money before;
+        uint32_t full = 0;
+        if (!owned::money(base, before)) return host::subtitle("The boat could not be sold.");
+        listing::sale(v->key, true, full);
+        // Refused, or no answer in time: what counts is whether the record is still there.
+        if (!gifts::sellOff(v->inventory, *v) && !(owned::read(base, g_all) && !g_all.byLook(look))) return host::subtitle("The boat could not be sold.");
+        gifts::settle(base, before.dollars, full, get);
+        upgrades::set(look, {}), lost_boats::changed();
         if (dock::outLook() == look) dock::out(0);
     }
-    gifts::pay(inventory, get);
     game::logf("%08X sold for $%u%s", kind->item, get, look ? ": it is no longer registered" : ", not the player's own");
 #ifdef VGB_EDITOR
     if (trying()) return close();  // it goes, and the player's own is back
@@ -1776,7 +1786,7 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
         const wire::Do d = next();
         if (g_asked && d.what != wire::What::none) {  // yes, or anything else for no
             g_asked = false;
-            if (d.what == wire::What::row && !strcmp(d.id, "yes")) g_state.busy = true, send(), sellIt(base, calls::inventoryOf(ped));
+            if (d.what == wire::What::row && !strcmp(d.id, "yes")) g_state.busy = true, send(), sellIt(base);
             if (g_open.shop < 0) return;
             if (d.what != wire::What::exit) return fill(base, owned), send();
         }

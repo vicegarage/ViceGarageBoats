@@ -1,7 +1,7 @@
 # ViceGarageBoats
 
-A GTA VI **story mode** mod that lets you register boats and keep them, as the game does with cars. It adds four marinas you can
-buy, four Rub 'n' Tug Marine shops that register, paint, fit out and tune your boats, a phone app that brings them to you, and
+A GTA VI **story mode** mod that lets you register boats and keep them, as the game does with cars. It adds five marinas you can
+buy, five Rub 'n' Tug Marine shops that register, paint, fit out and tune your boats, a phone app that brings them to you, and
 fuel pumps on the docks. Part of the
 [ViceGarage suite](#part-of-the-vicegarage-suite) of plugins.
 
@@ -22,6 +22,7 @@ fuel pumps on the docks. Part of the
 | Marina | Where | Berths | Price | On sale from |
 |---|---|---|---|---|
 | Visitor Center Dock | Port Gellhorn | 3 small | $5,000 | your 2nd home |
+| Brian's Marina | Key Lento | 2 small | $10,000 | your 2nd home |
 | Bayside Marina | Bayside | 4 small, 1 medium | $65,000 | your 3rd home |
 | Ocean Beach Marina | Ocean Beach | 6 small, 2 medium, 1 big | $250,000 | your 4th home |
 | Tequesta Dock | Tequesta Retreat | 1 medium, 1 big | $150,000 | your 5th home |
@@ -31,13 +32,15 @@ see it on the map. Move the cursor over a marina on the map to see the boats you
 the Yakuruna among them, need a big berth: Ocean Beach Marina and Tequesta Dock have one each. Three boats are too big for any berth, so
 they can't be registered or stored: the Cretacean, Flatdeck and Pontoon.
 
-<p align="center"><img src="images/6-realty-app.jpg" width="800" alt="Visitor Center Dock and Bayside Marina in the realty app"></p>
+<p align="center"><img src="images/16-brians-marina.jpg" width="800" alt="Brian's Marina in Key Lento"></p>
+
+<p align="center"><img src="images/6-realty-app.jpg" width="800" alt="Bayside Marina and Brian's Marina in the realty app"></p>
 
 <p align="center"><img src="images/9-map-card.jpg" width="800" alt="The map with Visitor Center Dock: two boats and one empty berth"></p>
 
 ## Rub 'n' Tug Marine
 
-Four boat shops, in Southwind, Tequesta, Millport and Port Gellhorn. Each one is on your map once you have uncovered that
+Five boat shops, in Southwind, Tequesta, Millport, Port Gellhorn and, at Brian's Marina, Key Lento. Each one is on your map once you have uncovered that
 part of it, with a filter of their own under Vehicles, next to the Pay 'n' Sprays, and each has its sign, on the building and at the water's edge. Slow down in front of one and its menu opens. Your boat goes into the shop's garage; the biggest stay on the water beside it.
 
 - **Register:** the fee is what the game asks for a car of the same price, and at least $1,500, $6,000 or $20,000 for a small,
@@ -94,9 +97,33 @@ earlier and you pay for what you got. You are told when the fuel is low. You can
 
 The **ViceGarage** app on your phone, the same one ViceGarage uses, has a tab for boats:
 
-- The price of each marina. Select a marina to get it for free, if you don't want to pay.
 - The registration fee, from free to 400%.
 - Whether boats need fuel.
+- **Bring back lost boats:** the mod keeps lists of your boats and marinas by itself. If the save you load has lost some, for example because
+  the game saved without the mod, the tab offers to bring them back. It asks first.
+
+<p align="center"><img src="images/17-bring-back.jpg" width="800" alt="The message about missing boats, and the Boats tab that brings them back"></p>
+
+### Prices and free marinas: ViceGarageBoats.ini
+
+What a marina costs, and which marinas are yours without buying, is set in `ViceGarageBoats.ini`, next to the mod. The mod
+writes the file the first time it runs. Change it with the game closed.
+
+```
+; What each marina costs in the realty app, up to 10000000. 0: yours for free.
+price home 2 = 5000
+price home 3 = 65000
+price home 4 = 250000
+price home 5 = 150000
+; Brian's Marina comes with home 2 as well.
+price Brian's Marina = 10000
+; Marinas that are yours without buying, in every save you play: none, all, or homes as in 2, 5.
+; A home stands for its marina above, Brian for Brian's Marina: 2, Brian.
+get for free = none
+```
+
+Up to 0.3.0 these were in the app. The prices you had set there are kept. A marina you got for free in a save stays yours in
+that save.
 
 ## Requires VISE
 
@@ -121,12 +148,16 @@ All three in one zip, always the newest versions: [ViceGarage-Suite.zip](https:/
 
 > **Back up your saves first.**
 
-- **Removing the mod loses your marinas and the boats in them.** Once the game has saved or autosaved without the mod, they are gone
-  for good.
+- **Started without the mod?** Your marinas and the boats in them are missing then. Put the mod back and load the save: if the game saved
+  in the meantime, the Boats tab of the ViceGarage app offers to bring them back. That works for saves made with 0.4.0 or later. Keep
+  `ViceGarageBoats boats (automatic).txt`, next to the mod: it has how your boats look.
 - Your marinas and boats are kept in the game's own save. Prices, the fee and the fuel setting are the same for all your saves.
 - The paint, parts and upgrades of each boat are kept in your save. They are also written to `ViceGarageBoats-upgrades.txt`, next to the mod,
   the only place up to 0.2.0. If you move from 0.2.0 to a new game folder, copy that file to its `plugins` folder once, before you play there.
-  In Tequila's native mode this data is only kept in `ViceGarageBoats-upgrades.txt`: keep that file.
+- **In Tequila's native mode** this data is only in `ViceGarageBoats-upgrades.txt`, not in your save. Copy that file along when you play on another
+  computer or move to a new game folder, or your boats have their default look there. Updating VISE does not change this yet.
+- **Going back to version 0.3.0** loses Brian's Marina and the boats you keep there as soon as the game saves. After updating again, the
+  Boats tab of the ViceGarage app brings them back.
 - It works together with Parq.
 - It only works with game build 1.0.2.1. On any other build it stays off.
 
@@ -139,6 +170,7 @@ All three in one zip, always the newest versions: [ViceGarage-Suite.zip](https:/
 
 The signs at the boat shops and the wrap on the delivery truck need VISE's own `vise-vfs.asi` and `vise-textures.asi`, which its installer
 puts there. If their pictures can't be loaded they are missing, and `vise.log` says so; everything else works.
+In Tequila's native mode they are missing for now.
 
 To remove the mod, delete `ViceGarageBoats.asi`, and these files it makes for the signs and the wrap, if you like: `vg_rubntug_*` and
 `vg_boathoes_*` in `mods\stream\addon`, `mods\textures` and `plugins\.vise-hot\mods\textures`, and

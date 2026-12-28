@@ -26,20 +26,6 @@ const char* whyNoMarina(int home) {
     return "Marinas go on sale with your 2nd home";
 }
 
-uint32_t otherPrice(uint32_t dollars, int way) {
-    const uint32_t from = way < 0 && dollars ? dollars - 1 : dollars;  // down from a border: the steps below it
-    const uint32_t step = from < 20000 ? 500 : from < 200000 ? 5000 : from < 2000000 ? 50000 : 500000;
-    if (way < 0) return dollars ? from / step * step : 0;
-    return std::min((dollars / step + 1) * step, kMostDollars);
-}
-
-int32_t pricePlace(uint32_t dollars) {
-    int32_t below = 0, all = 0;  // the steps up to the price, and up to the most
-    for (uint32_t p = 0; p < kMostDollars; p = otherPrice(p, 1), all++)
-        if (p < dollars) below++;
-    return (below * 10 + all / 2) / all;
-}
-
 uint32_t registerFee(uint32_t price, uint32_t percent) {
     const uint64_t fortieths = price <= 100000 ? uint64_t(price) * 10 : 1000000 + uint64_t(price);  // a quarter, and beyond $100,000 a fortieth
     const uint64_t whole = std::min<uint64_t>((fortieths + 1999) / 2000 * 50, 100000);

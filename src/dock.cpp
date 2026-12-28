@@ -88,6 +88,21 @@ bool toBerth(uint8_t* base, const owned::Vehicle was, uint32_t inventory, const 
     return true;
 }
 
+// A boat just bought: there, but without a look or a number yet. Null: it does not come.
+const owned::Vehicle* arrived(uint8_t* base, uint32_t item, uint32_t slot) {
+    uint32_t lo = 0, hi = 0;
+    for (const ULONGLONG end = GetTickCount64() + 2000; !lo && GetTickCount64() < end; host::wait(0))
+        if (owned::read(base, g_all))
+            for (int i = 0; i < g_all.count; i++)
+                if (const owned::Vehicle& v = g_all.all[i]; v.key == item && v.slot == slot && !v.look) lo = v.idLo, hi = v.idHi;
+    return find(base, lo, hi);
+}
+void fillIn(const owned::Vehicle& v, uint32_t number, uint32_t look, uint32_t slot, uint32_t garage) {
+    const uint8_t one = 1;
+    write(v.item, 0x5C, number), write(v.item, 0x68, look), rows::copy(v.item + 0x80, &one, 1);
+    setAway(v.item, slot, garage);
+}
+
 // Registers the boat straight into a berth. It never becomes the vehicle the character uses: that stays the car it was.
 bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uint32_t inventory, uint32_t price, uint32_t fee, const bool (&owned)[kCount]) {
     const calls::Vec p = calls::position(boat);
@@ -99,17 +114,10 @@ bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uin
     if (!look) return game::logf("the game did not keep the boat's look"), false;
     if (!pay(inventory, money, kind.item, price, fee, b.holder, b.slot)) return false;
     // Paid for: from here on it is the player's whatever happens.
-    uint32_t lo = 0, hi = 0;
-    for (const ULONGLONG end = GetTickCount64() + 2000; !lo && GetTickCount64() < end; host::wait(0))
-        if (owned::read(base, g_all))
-            for (int i = 0; i < g_all.count; i++)
-                if (const owned::Vehicle& v = g_all.all[i]; v.key == kind.item && v.slot == b.slot && !v.look) lo = v.idLo, hi = v.idHi;
-    const owned::Vehicle* v = find(base, lo, hi);
+    const owned::Vehicle* v = arrived(base, kind.item, b.slot);
     if (!v) return game::logf("the boat was bought but is not there"), true;
     const uint32_t number = static_cast<uint32_t>(GetTickCount64()) * 0x9E3779B1u | 1;
-    const uint8_t one = 1;
-    write(v->item, 0x5C, number), write(v->item, 0x68, look), rows::copy(v->item + 0x80, &one, 1);
-    setAway(v->item, b.slot, kAll[b.marina].item);
+    fillIn(*v, number, look, b.slot, kAll[b.marina].item);
     hooks::own(boat.a, boat.b, look);
     setOut(look);  // the one out now: else the one out before is kept and this one is sent to its berth (seen 2026-12-21)
     host::native(0x562E51A9867EED7Dull, {boat.a, boat.b});  // SET_VEHICLE_FIXED, as a pay and spray does
@@ -436,6 +444,24 @@ void keepFree(const calls::Handle& ped, const bool (&owned)[kCount]) {
         for (int i = 0; i < n; i++) takeAway(away[i]);
         if (n) game::logf("%d of the game's boats lay in the berths of %s: taken away", n, m.name);
     }
+}
+
+bool bringBack(uint8_t* base, uint32_t inventory, const boats::Kind& kind, uint32_t number, uint32_t look, int marina, int berth) {
+    const uint32_t slot = marinas::berthName(berth);
+    static owned::Holder h;
+    uint32_t price = 0;
+    owned::Money money;
+    if (!owned::read(base, g_all)) return false;
+    for (int i = 0; i < g_all.count; i++)
+        if (g_all.all[i].number == number) return game::logf("boat %08X is there already", number), false;
+    if (!owned::holderOf(base, kAll[marina].item, h) || !owned::money(base, money) || !listing::price(kind.item, price)) return game::logf("%08X can't be brought back now", kind.item), false;
+    for (int t = 0; t < h.count; t++)
+        if (h.taken[t] == slot) return game::logf("berth %d of %s is taken", berth, kAll[marina].name), false;
+    if (!pay(inventory, money, kind.item, price, 0, h, slot)) return false;
+    const owned::Vehicle* v = arrived(base, kind.item, slot);
+    if (!v) return game::logf("%08X was given but is not there", kind.item), false;
+    fillIn(*v, number, look, slot, kAll[marina].item);
+    return true;
 }
 
 bool enroll(uint8_t* base, const calls::Handle& boat, uint32_t inventory, const bool (&owned)[kCount]) {

@@ -10,12 +10,14 @@
 namespace settings {
 
 Settings defaults() {
-    Settings s{{}, kRegisterPercent, 1};
+    Settings s{{}, kRegisterPercent, 1, 0};
     for (int i = 0; i < marinas::kCount; i++) s.dollars[i] = marinas::kAll[i].dollars;
     return s;
 }
 
-// The file speaks of homes, 2 to 5, as the player knows them.
+// The file speaks of homes, 2 to 5, as the player knows them: those are the first four marinas. Brian's comes with home 2 as another does already, and goes by its name.
+constexpr int kByHome = 4;
+static_assert(marinas::kCount == kByHome + 1);
 Settings read(const std::string& text) {
     Settings s = defaults();
     for (size_t from = 0; from < text.size();) {
@@ -27,7 +29,19 @@ Settings read(const std::string& text) {
         long long dollars;
         char word[4];
         if (sscanf_s(line.c_str(), " price home %d = %lld", &home, &dollars) == 2) {
-            if (home >= 2 && home < 2 + marinas::kCount && dollars >= 0 && dollars <= sale::kMostDollars) s.dollars[home - 2] = static_cast<uint32_t>(dollars);
+            if (home >= 2 && home < 2 + kByHome && dollars >= 0 && dollars <= sale::kMostDollars) s.dollars[home - 2] = static_cast<uint32_t>(dollars);
+        } else if (sscanf_s(line.c_str(), " price Brian's Marina = %lld", &dollars) == 1) {
+            if (dollars >= 0 && dollars <= sale::kMostDollars) s.dollars[kByHome] = static_cast<uint32_t>(dollars);
+        } else if (char free[64]; sscanf_s(line.c_str(), " get for free = %63[^\r\n]", free, static_cast<unsigned>(sizeof(free))) == 1) {
+            uint32_t give = 0;  // "all", "none", or homes and Brian: 2, 5, Brian
+            bool sense = true;
+            if (!strncmp(free, "all", 3)) give = (1u << marinas::kCount) - 1;
+            else if (strncmp(free, "none", 4))
+                for (const char* c = free; *c; c++)
+                    if (!strncmp(c, "Brian", 5)) give |= 1u << kByHome, c += 4;
+                    else if (*c >= '2' && *c < '2' + kByHome) give |= 1u << (*c - '2');
+                    else if (*c != ' ' && *c != ',') sense = false;
+            if (sense) s.give = give;
         } else if (sscanf_s(line.c_str(), " registering = %lld", &dollars) == 1) {
             if (dollars >= 0 && dollars <= sale::kMostPercent) s.registering = static_cast<uint32_t>(dollars);
         } else if (sscanf_s(line.c_str(), " fuel = %3s", word, static_cast<unsigned>(sizeof(word))) == 1) {
@@ -37,11 +51,23 @@ Settings read(const std::string& text) {
     return s;
 }
 
+bool complete(const std::string& text) { return text.find("get for free") != std::string::npos && text.find("price Brian's Marina") != std::string::npos; }
+bool isFree(const Settings& s, int marina) { return marina >= 0 && marina < marinas::kCount && ((s.give >> marina & 1) || !s.dollars[marina]); }
+
 std::string write(const Settings& s) {
-    char b[400];
-    int n = snprintf(b, sizeof(b), "; ViceGarageBoats. The marinas by the home they come with, 2 to 5.\r\n");
-    for (int i = 0; i < marinas::kCount; i++) n += snprintf(b + n, sizeof(b) - n, "price home %d = %u\r\n", i + 2, s.dollars[i]);
-    snprintf(b + n, sizeof(b) - n, "registering = %u%%\r\nfuel = %s\r\n", s.registering, s.fuel ? "on" : "off");
+    char b[1400];
+    int n = snprintf(b, sizeof(b), "; ViceGarageBoats. The marinas by the home they come with, 2 to 5. Change this file with the game closed.\r\n");
+    n += snprintf(b + n, sizeof(b) - n, "; What each marina costs in the realty app, up to %u. 0: yours for free.\r\n", sale::kMostDollars);
+    for (int i = 0; i < kByHome; i++) n += snprintf(b + n, sizeof(b) - n, "price home %d = %u\r\n", i + 2, s.dollars[i]);
+    n += snprintf(b + n, sizeof(b) - n, "; Brian's Marina comes with home 2 as well.\r\nprice Brian's Marina = %u\r\n", s.dollars[kByHome]);
+    n += snprintf(b + n, sizeof(b) - n, "; Marinas that are yours without buying, in every save you play: none, all, or homes as in 2, 5.\r\n; A home stands for its marina above, Brian for Brian's Marina: 2, Brian.\r\nget for free = ");
+    if (!s.give) n += snprintf(b + n, sizeof(b) - n, "none");
+    else if (s.give == (1u << marinas::kCount) - 1) n += snprintf(b + n, sizeof(b) - n, "all");
+    else
+        for (int i = 0, any = 0; i < marinas::kCount; i++)
+            if (s.give >> i & 1) n += i < kByHome ? snprintf(b + n, sizeof(b) - n, "%s%d", any++ ? ", " : "", i + 2) : snprintf(b + n, sizeof(b) - n, "%sBrian", any++ ? ", " : "");
+    n += snprintf(b + n, sizeof(b) - n, "\r\n; What registering a boat costs, up to %u%%. 100%% is what the game asks for a car of its price. Also in the ViceGarage app.\r\nregistering = %u%%\r\n", sale::kMostPercent, s.registering);
+    snprintf(b + n, sizeof(b) - n, "; Whether boats use up fuel: on or off. Also in the ViceGarage app.\r\nfuel = %s\r\n", s.fuel ? "on" : "off");
     return b;
 }
 
@@ -62,13 +88,18 @@ void load(void* module) {
     g_folder = folder;
     g_file = folder + L"\\ViceGarageBoats.ini";
     FILE* f = nullptr;
-    if (_wfopen_s(&f, g_file.c_str(), L"rb") || !f) return;
+    if (_wfopen_s(&f, g_file.c_str(), L"rb") || !f) {
+        g_changed = GetFileAttributesW(g_file.c_str()) == INVALID_FILE_ATTRIBUTES;  // none yet: written with the defaults, so there is something to change
+        return;
+    }
     char b[4096];
     const size_t n = fread(b, 1, sizeof(b), f);
     fclose(f);
-    const Settings s = read(std::string(b, n));
+    const std::string text(b, n);
+    const Settings s = read(text);
     AcquireSRWLockExclusive(&g_lock);
     g_now = s;
+    g_changed = !complete(text);  // it gets the lines it lacks
     ReleaseSRWLockExclusive(&g_lock);
 }
 

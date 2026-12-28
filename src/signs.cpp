@@ -147,6 +147,7 @@ constexpr Sign kSigns[][2] = {
     {{737.97f, -1777.42f, 6.6f, 195, 1, false}, {729.8f, -1746.9f, 1.93f, 195, 1, true}},
     {{-1163.42f, 7633.83f, 8.3f, 155, 1, false}, {-1163.4f, 7668.9f, 2.95f, 155, 1, true}},
     {{-6642.654f, 3035.057f, 6.608f, 133.54f, 1.428f, false}, {-6618.069f, 3067.667f, 2.75f, 217, 1.673f, true}},
+    {{-2551.8f, -5828.8f, 6.2f, 180, 1, false}, {-2545.5f, -5752, 2, 180, 1, true}},
 };
 static_assert(sizeof(kSigns) / sizeof(kSigns[0]) == shops::kCount);
 constexpr float kNear = 280, kFar = 320, kStands = 2, kRad = 3.14159265f / 180;  // m; the board's lower edge above the ground on posts
@@ -179,6 +180,11 @@ void setUp(int shop) {
     }
     g_at = shop;
 }
+// Seen with Tequila 0.7.2 and VISE 1.1.0 and 1.2.0 (2026-12-27).
+const char* notServed() {
+    return GetModuleHandleW(L"tequila_native.dll") ? "in Tequila's native mode the game doesn't show pictures added through VISE"
+                                                   : "VISE's vise-textures doesn't serve the picture (update VISE to 1.0.1 or later; enable_plugin_watch must be off in vise.ini)";
+}
 // Whether the picture is served: without it the boards would be blank. vise-textures only tells the log, VISE's own file beside it.
 Picture served(const char* file) {
     const File f(g_log, false);
@@ -196,7 +202,7 @@ bool pictureThere(ULONGLONG now) {
         if (!since) since = now;
         next = now + 2000, g_picture = served("vg_rubntug_face.dgtex");
         if (g_picture == Picture::unknown && now - since > 60000) g_picture = Picture::missing;
-        if (g_picture == Picture::missing) game::logf("no signs at the boat shops in this session: VISE's vise-textures doesn't serve their picture (update VISE to 1.0.1 or later; enable_plugin_watch must be off in vise.ini)");
+        if (g_picture == Picture::missing) game::logf("no signs at the boat shops in this session: %s", notServed());
     }
     return g_picture == Picture::there;
 }
@@ -239,7 +245,7 @@ bool wrapThere() {
     static Picture known = Picture::unknown;
     if (!g_wrap) return false;
     if (known == Picture::unknown) known = served("vg_boathoes_wrap.dgtex");
-    if (known != Picture::there) game::logf("no wrap on the delivery truck: VISE's vise-textures doesn't serve its picture (update VISE to 1.0.1 or later; enable_plugin_watch must be off in vise.ini)");
+    if (known != Picture::there) game::logf("no wrap on the delivery truck: %s", notServed());
     return known == Picture::there;
 }
 

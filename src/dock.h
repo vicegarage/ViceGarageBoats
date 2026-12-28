@@ -9,6 +9,8 @@
 namespace dock {
 // Takes the fee and gives the boat a berth. Takes some frames. Never makes it the vehicle in use.
 bool enroll(uint8_t* gameBase, const calls::Handle& boat, uint32_t inventory, const bool (&owned)[marinas::kCount]);
+// A boat that a save lost, into that berth, for free: with its old number, and a look that is there already. Never the vehicle in use. False: the game refused, or it is there.
+bool bringBack(uint8_t* gameBase, uint32_t inventory, const boats::Kind&, uint32_t number, uint32_t look, int marina, int slot);
 void berthLeftOver(uint8_t* gameBase, uint32_t inventory, const bool (&owned)[marinas::kCount]);  // from the script, a few times a second
 void leaving(const calls::Handle& ped);  // right before the game hears that the player leaves a marina
 void left();  // every frame

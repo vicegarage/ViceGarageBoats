@@ -98,9 +98,22 @@ bool read(uint8_t* base, List& out) {
         for (int k = 0; k < out.count; k++)
             if (out.all[k].item == at) return false;  // reached twice
         if (out.count < kMost)
-            out.all[out.count++] = {at, i.at<uint32_t>(0x2C), i.at<uint32_t>(0x28), what, i.at<uint32_t>(0x40), i.at<uint32_t>(0x70), i.at<uint32_t>(0x68), i.at<uint32_t>(0x58), i.at<uint32_t>(0x6C), inventory, boats::byItem(what) != nullptr};
+            out.all[out.count++] = {at, i.at<uint32_t>(0x2C), i.at<uint32_t>(0x28), what, i.at<uint32_t>(0x40), i.at<uint32_t>(0x70), i.at<uint32_t>(0x68), i.at<uint32_t>(0x58), i.at<uint32_t>(0x6C), inventory, i.at<uint32_t>(0x5C), boats::byItem(what) != nullptr};
         return false;  // its parts are no vehicles
     });
+}
+
+bool exists(uint8_t* at, uint32_t number) {
+    uint8_t *pool = nullptr, *records = nullptr, *marks = nullptr;
+    uint32_t count = 0, inUse = 0;
+    if (!at || !copy(&pool, at, 8) || !pool || !copy(&records, pool, 8) || !copy(&count, pool + 0xC, 4) || !copy(&marks, pool + 0x28, 8) || !copy(&inUse, pool + 0x30, 4) || !records || !marks || !inUse || count > 100000) return true;
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t mark = 0, n = 0;
+        if (!copy(&mark, marks + size_t(i) * 4, 4)) return true;
+        if ((mark & inUse) != inUse) continue;
+        if (!copy(&n, records + size_t(i) * sizeof(Item) + 0x5C, 4) || n == number) return true;
+    }
+    return false;
 }
 
 bool holderOf(uint8_t* base, uint32_t property, Holder& out) {

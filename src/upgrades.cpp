@@ -15,6 +15,7 @@
 #include "host.h"
 #include "mods.h"
 #include "owned.h"
+#include "saves.h"
 #include "script_file.h"
 #include "vise.h"
 #include "vise/game_ui.hpp"
@@ -75,24 +76,13 @@ const Boat* find(uint32_t look) {  // under the lock
 // ---- in the save ----
 // VISE keeps blobs under names in each story save. It reads a name at a load only when it was asked for before, so the first asking is at the mod's start.
 constexpr const char* kNames[work::kPieces] = {"ViceGarageBoats.work", "ViceGarageBoats.work2", "ViceGarageBoats.work3"};
-const vise_gameui_api_v1* saves() {
-    static vise_gameui_api_v1 api{};
-    if (api.size) return &api;
-    using Get = int(VISE_CALL*)(void*, uint32_t);
-    const HMODULE core = GetModuleHandleW(L"vise_core.dll");
-    const auto get = core ? reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(core, "vise_core_get_gameui_api"))) : nullptr;
-    vise_gameui_api_v1 now{};
-    if (!get || !get(&now, sizeof(now)) || !now.available || now.size < offsetof(vise_gameui_api_v1, save_data_set) + sizeof(now.save_data_set) || !now.save_data_get || !now.save_data_set) return nullptr;
-    api = now;
-    return &api;
-}
 void say(int what, const char* text) {  // once in a row
     static int said = 0;
     if (said != what) said = what, game::logf("%s", text);
 }
 bool store() {  // under the lock. True: the save that is made next has it all
     static char bytes[work::kRoom];
-    const vise_gameui_api_v1* api = saves();
+    const vise_gameui_api_v1* api = saves::api();
     if (!api || !g_inSave) return false;
     int fitted = 0;
     const size_t n = work::pack(g_save, g_when, bytes, fitted);
@@ -111,7 +101,7 @@ void sync() {  // whether another save was loaded: its boats' work
     static char bytes[work::kRoom];
     AcquireSRWLockExclusive(&g_lock);
     if (g_unreadFile && readFile()) g_unreadFile = false, g_generation = ~0ull, again(), game::logf("the boats' upgrades: the file can be read now, %d boats", g_kept.boats.count);
-    const vise_gameui_api_v1* api = saves();
+    const vise_gameui_api_v1* api = saves::api();
     uint64_t generation[work::kPieces] = {};
     size_t n = 0;
     bool there = api != nullptr, known = true;
@@ -147,6 +137,7 @@ void sync() {  // whether another save was loaded: its boats' work
 void overlay(const Boat& b, mods::On& o) {
     for (int i = 0; i < b.mods; i++) {
         const Mod& m = b.mod[i];
+        if (m.slot == 0x56474753 || m.slot == 0x56474752) continue;  // our own, not a slot of the game's: kept as it is
         if (m.item == kNone && needed(m.slot)) continue;  // taken off in a version that let one: the motor it was made with
         bool more = false;  // the first of a slot takes the place of what it was made with, the others lie beside it
         for (int k = 0; k < i; k++) more |= b.mod[k].slot == m.slot;

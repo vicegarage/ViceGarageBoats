@@ -18,7 +18,7 @@ const char* look(const uint8_t* image) {
     static char why[100];
     const ULONGLONG from = GetTickCount64();
     int bad = 0;
-    if (!find::all(image, kPrints, kPrintCount, kFrom, kPlaces, g_at, bad)) {
+    if (!find::all(image, kPrints, kPrintCount, kFrom, kPlaces, g_at, bad, kImageSize)) {
         snprintf(why, sizeof(why), "the game's code is not what was expected (%d of %d)", bad + 1, kPrintCount);
         return why;
     }

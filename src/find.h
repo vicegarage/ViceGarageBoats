@@ -13,5 +13,7 @@ constexpr uint32_t kSkip = 16;
 
 // The image as it is in memory. out gets the places, as distances from its start. False when any print fits no function or more than one, or
 // a place is outside the image: bad is the print then, -1 when the image is not as expected, -2 for a place.
-bool all(const uint8_t* image, const Print* prints, int printCount, const From* from, int places, uint32_t* out, int& bad);
+// dataEnd: the size of the image the prints were made from (0: this one's). A launcher may add to the image, and what looks like a pointer to
+// data must be judged the same all the same.
+bool all(const uint8_t* image, const Print* prints, int printCount, const From* from, int places, uint32_t* out, int& bad, uint32_t dataEnd = 0);
 }  // namespace find

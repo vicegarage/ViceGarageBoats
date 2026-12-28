@@ -81,6 +81,11 @@ inline constexpr Berth kTequesta[] = {
     {61.78f, -894.37f, 245.0f, Size::medium},
     {84.95f, -903.58f, 65.1f, Size::big},
 };
+// Alongside the finger pier, one on each side (the user, 2026-12-27); the pier runs a little askew.
+inline constexpr Berth kBrians[] = {
+    {-2529.5f, -5732.4f, 94.4f, Size::small},
+    {-2529.5f, -5739.9f, 94.4f, Size::small},
+};
 template <int N> constexpr int countOf(const Berth (&)[N]) { static_assert(N <= kBerths); return N; }
 
 inline constexpr Marina kAll[] = {
@@ -92,6 +97,8 @@ inline constexpr Marina kAll[] = {
      "Ocean Beach Marina", textKey("region_ocean_beach_name"), {1396, 1692, 2.5f}},
     {0x7647B514, 0x7647B5B4, 0x7647B5E4, 0x7647B5D4, 5, 150000, kTequesta, countOf(kTequesta),
      "Tequesta Dock", textKey("region_tequesta_retreat_name"), {72, -910, 2.5f}},
+    {0x7647B515, 0x7647B5B5, 0x7647B5E5, 0x7647B5D5, 2, 10000, kBrians, countOf(kBrians),
+     "Brian's Marina", textKey("region_key_lento_name"), {-2523, -5735.5f, 1.5f}},
 };
 constexpr int kCount = sizeof(kAll) / sizeof(kAll[0]);
 

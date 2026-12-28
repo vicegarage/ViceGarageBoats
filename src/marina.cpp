@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "boats.h"
+#include "counted.h"
 #include "delivery.h"
 #include "dock.h"
 #include "fuel.h"
@@ -17,6 +18,7 @@
 #include "hooks.h"
 #include "icons.h"
 #include "listing.h"
+#include "lost_boats.h"
 #include "marinas.h"
 #include "menu.h"
 #include "names.h"
@@ -110,6 +112,7 @@ DWORD WINAPI keepRows(void* module) {
                 named = true;
                 if (const char* no = names::add()) game::logf("the marinas have no names: %s", no);
                 if (const char* no = delivery::add()) game::logf("the delivery app can't refuse a boat: %s", no);
+                if (const char* no = counted::start(g_base)) game::logf("boats take spaces of the cars' count at the Pay 'n' Spray: %s", no);
                 if (const char* no = icons::answer()) game::logf("the app's buttons don't work for the marinas: %s", no);
                 else if (const char* not_ = icons::onMap()) game::logf("the map can't go to the marinas: %s", not_);
             }
@@ -117,7 +120,7 @@ DWORD WINAPI keepRows(void* module) {
             const ULONGLONG now = GetTickCount64();
             if (all) waiting = now, told = 0, g_off = false;
             else if (now - waiting > 60000 && (!told || now - told > 300000)) told = now, g_off = true, game::logf("the marinas are off for now: %s", tables::whyNot());
-            settings::save();
+            settings::save(), lost_boats::disk();
             Sleep(5);
         }
         settings::save();
@@ -229,6 +232,7 @@ bool start() {
     upgrades::load(settings::folder().c_str());
     if (parqInstalled()) tables::withParq();
     g_base = host::gameBase();  // known: supported() has looked through the game's code
+    lost_boats::start(g_base);
     if (const char* no = hooks::guard(g_base)) game::logf("the marinas may come too late for a save: %s", no);
     g_keeper = CreateThread(nullptr, 0, keepRows, h, 0, nullptr);
     if (!g_keeper) FreeLibrary(h);
@@ -271,7 +275,7 @@ void script() {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), sky::saveLoaded(), blips::saveLoaded(), icons::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), sky::saveLoaded(), blips::saveLoaded(), icons::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded(), lost_boats::saveLoaded();
         }
         const calls::Handle ped = calls::player();
         tables::keepPlaces();
@@ -295,7 +299,6 @@ void script() {
             const bool before = owned[g];
             has += owned[g] = playing && owns(g);
             if (owned[g] && !before) names::got(g);
-            menu::set(g, !sure ? menu::State::unknown : owned[g] ? menu::State::owned : sale::onSale(g, home) ? menu::State::forSale : menu::State::notYet);
         }
         if (!playing) continue;
         if (shown < kCount && now >= showAgain) {  // one at a time: it takes a moment
@@ -303,11 +306,11 @@ void script() {
             else showAgain = now + 30000;
         }
         countBoats();
-        if (sure) upgrades::adopt();
+        if (sure) upgrades::adopt(), lost_boats::frame(g_base, ped, owned, home, owns);
         if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::knowAgain(ped), dock::oneOfEach(ped), dock::sendBack(ped, owned, shop::boat()), dock::keepFree(ped, owned);
         fuel::look(g_base, ped, calls::position(ped), !!shop::boat());
         for (int g = 0; g < kCount; g++)
-            if (menu::wanted(g)) {  // for free, from the menu
+            if (sure && menu::wanted(g)) {  // for free, by the ini; sure: what is owned in this save is known
                 if (!owned[g]) game::logf("%s given: %s", kAll[g].name, gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");
                 menu::done(g);
             }

@@ -9,6 +9,7 @@ struct Vehicle {
     uint32_t idLo, idHi, key;  // key: the kind of vehicle (boats.h: item)
     uint32_t slot, garage, look, inUseBy, state;
     uint32_t inventory;
+    uint32_t number;    // the vehicle's own, the same in every save; 0: it has none
     bool boat;
     bool empty() const { return !look && !state && !garage; }  // a leftover without a look, a state or a place: no vehicle can be made of it
     bool inUse() const { return (state & 0x800) != 0; }  // the one a character drives, not stored anywhere
@@ -23,6 +24,8 @@ struct List {
     const Vehicle* byId(uint32_t lo, uint32_t hi) const;
 };
 // False when the inventories are not there, as while a save loads.
+// Whether any registered vehicle has that number, wherever the game keeps it (pool: where its records are). True too when that can't be read: then nothing may be made.
+bool exists(uint8_t* pool, uint32_t number);
 bool read(uint8_t* gameBase, List& out);
 
 // The item that holds a garage's or marina's slots, for the player's own property. Its id: where a vehicle is moved to.

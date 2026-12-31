@@ -4,10 +4,13 @@
 
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <string>
 
 #include "family_wire.h"
 #include "host.h"
 #include "vise.h"
+#include "words.h"
 
 namespace family {
 namespace {
@@ -23,7 +26,7 @@ constexpr int kScriptId = 101, kIconId = 102, kSplashId = 103;  // app.rc
 
 Section* g_mine;
 vise_handle_t g_subs[kNamed]{};
-bool g_leaving, g_subscribed, g_asked, g_heardScript, g_told, g_otherFirst;
+bool g_leaving, g_subscribed, g_asked, g_heardScript, g_told, g_otherFirst, g_lettersSent;
 ULONGLONG g_firstKeep, g_nextSend;
 wchar_t g_script[MAX_PATH], g_icon[MAX_PATH], g_splash[MAX_PATH], g_iconDir[MAX_PATH];
 char g_iconName[96], g_splashName[96];  // the pictures as the script names them, under VISE's scripts folder
@@ -48,15 +51,44 @@ void emitMod(const char* name) {
     emit(name, b, static_cast<size_t>(n));
 }
 
+// The app's own texts that this language has, for app.luau.
+int32_t appWords(wire::Word* out) {
+    // TR("Garage") TR("Pictures") TR("Boats") TR("Price") TR("No") TR("Yes, {action}") TR("Nothing to set up yet.") TR("One moment...") TR("Back")
+    static constexpr const char* kTexts[] = {"Garage", "Pictures", "Boats", "Price", "No", "Yes, {action}", "Nothing to set up yet.", "One moment...", "Back"};
+    int32_t n = 0;
+    for (const char* t : kTexts)
+        if (const char* to = words::get(t); to != t) out[n++] = {t, to};
+    return n;
+}
+
 // The section as it is now, when it changed or when asked to.
 void send(bool always) {
     int32_t n = g_mine->rows(g_rows, kRows);
     if (n < 0) n = 0;
     if (n > kRows) n = kRows;
-    const size_t len = wire::sectionJson(*g_mine, g_rows, n, g_out, sizeof(g_out));
+    wire::Word own[16];
+    const int32_t ownCount = appWords(own);
+    const size_t len = wire::sectionJson(*g_mine, g_rows, n, g_out, sizeof(g_out), own, ownCount);
     if (!len) return say("the section is too big to send");
     if (!always && len == g_lastLen && !memcmp(g_out, g_last, len)) return;
     if (emit(kSection, g_out, len)) memcpy(g_last, g_out, len), g_lastLen = len;  // refused: sent again at the next look
+}
+
+// The letters of all our texts in the game's language, once for each script that asks: it has VISE make them before anything is shown (app.luau).
+void sendLetters() {
+    static uint32_t of = 0;
+    static std::string text;
+    const uint32_t now = words::language();
+    if (!now || (g_lettersSent && now == of)) return;
+    if (now != of) {
+        const auto all = std::make_unique<words::Letters>();
+        words::letters(*all);
+        of = now, text = all->text();
+    }
+    g_lettersSent = true;
+    if (text.empty()) return;
+    const std::string out = "{\"v\":1,\"text\":\"" + text + "\"}";
+    emit("vicegarage.app.letters", out.c_str(), out.size());
 }
 
 void VISE_CALL heard(void* user, vise_str_view_t, vise_str_view_t payload) {
@@ -70,7 +102,7 @@ void VISE_CALL heard(void* user, vise_str_view_t, vise_str_view_t payload) {
         if (wire::readMod(in, payload.len, mod) && !strcmp(mod, g_mine->name)) g_heardScript = true, emitMod(kNames[kHere]);
         break;
     case kAsk:
-        g_heardScript = g_asked = true;
+        g_heardScript = g_asked = true, g_lettersSent = false;
         send(true);
         break;
     case kPress: {
@@ -188,6 +220,9 @@ void keep() {
     if (!g_mine) return;
     if (!g_subscribed) subscribe();
     const ULONGLONG now = GetTickCount64();
+    static ULONGLONG nextLook = 0;
+    if (now >= nextLook) nextLook = now + 1000, words::look();
+    if (g_asked) sendLetters();
     if (g_asked && now >= g_nextSend) g_nextSend = now + 500, send(false);
     if (g_heardScript || g_told || g_otherFirst) return;
     uint64_t half = 0;
@@ -202,7 +237,7 @@ void keep() {
         return;
     }
     say("no script answered: VISE's Luau plugin (vise-luau.asi) is missing or doesn't load scripts");
-    host::notify("The ViceGarage app on your phone needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install).");
+    host::notify(TR("The ViceGarage app on your phone needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install)."));
 }
 
 // Takes the script away again, so a mod that was removed leaves none behind; the next start writes it anew.

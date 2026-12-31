@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <initializer_list>
 
+#include "words.h"
 #include "sizes.h"
 
 namespace marinas {
@@ -134,15 +135,17 @@ constexpr int byItem(uint32_t item) {
     return -1;
 }
 // What a marina has, for the realty app and the mod's own page: "4 small and 1 medium berth".
-inline void berthsText(const Marina& m, char* to, size_t size) {
-    const char* const names[] = {"small", "medium", "big"};
+inline const char* asItIs(const char* text) { return text; }
+inline void berthsText(const Marina& m, char* to, size_t size, const char* (*say)(const char*) = asItIs) {
+    const char* const names[] = {EN("{count} small"), EN("{count} medium"), EN("{count} big")};
     int kinds = 0, said = 0, last = 0;
-    size_t n = 0;
+    char list[160] = "", one[64], so[160];
     for (int z = 0; z < sizes::kCount; z++) kinds += countOf(m, static_cast<Size>(z)) > 0;
-    for (int z = 0; z < sizes::kCount && n < size; z++)
+    for (int z = 0; z < sizes::kCount; z++)
         if (const int c = countOf(m, static_cast<Size>(z)))
-            n += snprintf(to + n, size - n, "%s%d %s", !said ? "" : said + 1 == kinds ? " and " : ", ", c, names[z]), said++, last = c;
-    if (n < size) snprintf(to + n, size - n, last == 1 ? " berth" : " berths");
+            words::fill(one, say(names[z]), {{"count", words::Number(c)}}), memcpy(so, list, sizeof(so)),
+                words::fill(list, "{so}{and}{one}", {{"so", so}, {"and", !said ? "" : said + 1 == kinds ? say(EN(" and ")) : say(EN(", "))}, {"one", one}}), said++, last = c;
+    words::fill(to, size, say(last == 1 ? EN("{sizes} berth") : EN("{sizes} berths")), {{"sizes", list}});
 }
 constexpr int byPlace(uint32_t place) {
     for (int i = 0; i < kCount; i++)

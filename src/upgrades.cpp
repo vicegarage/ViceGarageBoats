@@ -9,6 +9,7 @@
 #include <cstring>
 #include <string>
 
+#include "carried.h"
 #include "game.h"
 #include "game_calls.h"
 #include "hooks.h"
@@ -137,7 +138,7 @@ void sync() {  // whether another save was loaded: its boats' work
 void overlay(const Boat& b, mods::On& o) {
     for (int i = 0; i < b.mods; i++) {
         const Mod& m = b.mod[i];
-        if (m.slot == 0x56474753 || m.slot == 0x56474752) continue;  // our own, not a slot of the game's: kept as it is
+        if (carried::isGear(m.slot)) continue;  // not one of the game's
         if (m.item == kNone && needed(m.slot)) continue;  // taken off in a version that let one: the motor it was made with
         bool more = false;  // the first of a slot takes the place of what it was made with, the others lie beside it
         for (int k = 0; k < i; k++) more |= b.mod[k].slot == m.slot;
@@ -176,6 +177,11 @@ void adopt() {
         for (int i = 0; i < all.count; i++)
             if (all.all[i].boat && work::adopt(g_save, all.all[i].look, g_kept)) g_dirty = true, some += g_save.find(all.all[i].look)->any();
     if (some) game::logf("upgrades and mods of %d boats go from the file into the save", some);
+    if (g_generation == ~0ull && saves::api()) {  // a save is loaded, and VISE has not read its data: Tequila's native mode (B-121)
+        char line[160];
+        snprintf(line, sizeof(line), "the boats' upgrades in this save can't be read (native mode?): the file is used, with %d boats in it", g_kept.boats.count);
+        say(5, line);
+    }
     ReleaseSRWLockExclusive(&g_lock);
 }
 void load(const wchar_t* folder) {
@@ -301,10 +307,11 @@ void share() {
     const calls::Handle copy{g_copy.a, g_copy.b};
     if (!calls::exists(copy)) return void(g_copy = {});
     const Boat b = of(g_copy.look);
+    carried::copy(copy, g_copy.look);
     mods::On want;
     bool done = false;
     if (mods::on(copy, want)) overlay(b, want), done = mods::become(copy, want);
-    if (!done && ++g_copy.round < 12) return;  // as in dress(): several times round until all is on
+    if ((!done || !carried::whole(copy)) && ++g_copy.round < (done ? 32 : 12)) return;  // as in dress(): several times round until all is on; the things it carries come one by one
     char json[64];
     snprintf(json, sizeof(json), "{\"v\":1,\"boat\":\"%08X %08X\"}", g_copy.look, markOf(b));
     game::logf("boat %08X: its %d mods on the copy for its picture%s", g_copy.look, b.mods, done ? "" : ", as far as they go on");

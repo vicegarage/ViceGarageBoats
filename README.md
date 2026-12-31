@@ -53,6 +53,9 @@ part of it, with a filter of their own under Vehicles, next to the Pay 'n' Spray
   upholstery, dashboard, engine casings and more.
 - **Bodywork:** roofs, body kits, outboards, deck gear and cargo. Every kind is bought by itself, so a boat can have all of them at once.
   Parts cost what the game asks; those without a price in the game are $300.
+- **Fishing rods:** $600, under Bodywork, for the 12 boats with the game's own rod holders: Squalo, Bombora, Lure Predator, Nepa, Dinghy, Hemming, Rhode, Skivvy, Shasa, Sea Enchantress, Torlan and Tao. Take
+  one out, fish with it, and put it back. Choosing other holders later is free.
+- **Scuba gear:** $1,200, under Bodywork, on 25 boats: a dive vest with its tank, in one of three to five places you choose. Moving it is free.
 - **Performance:** Engine in four stages, Propeller in three levels, and a Supercharger or a Turbo. A card shows the boat's top speed and
   acceleration and what an upgrade would add before you buy it. A few slow boats gain nothing; for
   them the upgrades are locked and say so.
@@ -125,6 +128,12 @@ get for free = none
 Up to 0.3.0 these were in the app. The prices you had set there are kept. A marina you got for free in a save stays yours in
 that save.
 
+## Languages
+
+English and Traditional Chinese, following the game's own language setting. The names of the boats' parts are in English for now. The translation is by
+[matt239768](https://github.com/matt239768). Want the mod in your language? Copy `lang/en.json`, translate the texts in it, and
+[open an issue](https://github.com/vicegarage/ViceGarageBoats/issues/new/choose) with your file.
+
 ## Requires VISE
 
 **This mod does not run without [VISE](https://github.com/letilav0/VISE), version 1.0.1 or later, installed with its own
@@ -163,7 +172,7 @@ All three in one zip, always the newest versions: [ViceGarage-Suite.zip](https:/
 
 ## Install
 
-1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases), version 1.0.1 or later, with its own installer. It goes
+1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases), version 1.0.1 or later (1.2.2 or later on Darner Native), with its own installer. It goes
    in the folder of the program that runs the game, and makes a `plugins` folder there.
 2. Copy `ViceGarageBoats.asi` into that `plugins` folder. You can also build it yourself (below).
 3. Start the game and load your story save. The marinas are in the realty app on your phone once you have reached their home.

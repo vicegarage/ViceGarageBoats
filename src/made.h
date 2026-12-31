@@ -15,5 +15,7 @@ bool startModel(uint64_t model, const calls::Vec& at, float heading);
 // Each frame after start: 0 still being made, 1 made (out is the boat, with its look on), -1 the game refused it.
 int poll(calls::Handle& out);
 bool busy();
+// Whoever began it no longer wants it (another save, too slow): it is finished without them and then taken away. Until that is done busy() says yes.
+void letGo(void (*away)(const calls::Handle&));
 
 }  // namespace made

@@ -7,11 +7,14 @@
 
 #include "boats.h"
 #include "bring.h"
+#include "carried.h"
 #include "game.h"
 #include "marinas.h"
+#include "names.h"
 #include "owned.h"
 #include "script_file.h"
 #include "shop_wire.h"
+#include "words.h"
 
 namespace hoes {
 namespace {
@@ -27,11 +30,12 @@ Do g_todo;
 owned::List g_all;
 
 void VISE_CALL heard(void*, vise_str_view_t, vise_str_view_t payload) {
-    char in[160], v[8], what[16], id[16] = "";
+    char in[160], v[8], what[16], id[24] = "";
     if (payload.len >= sizeof(in)) return;
     memcpy(in, payload.data, payload.len), in[payload.len] = 0;
     if (!shop::wire::value(in, "v", v, sizeof(v)) || atoi(v) != 1 || !shop::wire::value(in, "what", what, sizeof(what))) return;
     shop::wire::value(in, "id", id, sizeof(id));
+    if (!strcmp(what, "picture")) return names::appPicture(strtoull(id, nullptr, 16));
     const Do d{!strcmp(what, "open") ? What::show : !strcmp(what, "order") ? What::order : !strcmp(what, "route") ? What::route : What::none, strtoul(id, nullptr, 16)};
     AcquireSRWLockExclusive(&g_lock);
     if (d.what != What::none && (d.what != What::show || g_todo.what == What::none)) g_todo = d;  // an order is never lost to a question
@@ -52,6 +56,9 @@ uint64_t modelOf(const owned::Vehicle& v) {
 static unsigned g_ordered = 0;  // orders taken since the start: the app puts the phone away when this changes
 void send(uint8_t* base, const calls::Handle& ped) {
     static char json[32000];
+    static constexpr const char* kTexts[] = {EN("My Boats"), EN("You have no registered boats."), EN("Request"), EN("Brought by truck, on its trailer."), EN("Delivered to the water near you."),
+                                              EN("Set Destination"), EN("Your boat. Our girls. No questions asked.")};
+    if (shop::wire::wordsJson(kTexts, static_cast<int>(sizeof(kTexts) / sizeof(kTexts[0])), json, sizeof(json), words::get)) emit("vicegarage.boathoes.words", json);
     shop::wire::Out o{json, sizeof(json)};
     char price[16];
     snprintf(price, sizeof(price), "$%u", kFee);
@@ -71,9 +78,9 @@ void send(uint8_t* base, const calls::Handle& ped) {
         snprintf(id, sizeof(id), "%08X", list[i]->look);
         host::native(0x5649534554584C47ull, {list[i]->key, reinterpret_cast<uint64_t>(name), sizeof(name)});  // VISE::_GET_TEXT_LABEL
         name[60] = 0;
-        o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(id), o.field("name", name[0] ? name : "Boat"), o.field("place", g >= 0 ? marinas::kAll[g].name : "Not in a marina");
+        o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(id), o.field("name", name[0] ? name : TR("Boat")), o.field("place", g >= 0 ? marinas::kAll[g].name : TR("Not in a marina"));
         const char* why = bring::refusal(base, ped, modelOf(*list[i]), list[i]->look, kFee);
-        o.field("why", why), o.flag("road", !*why && bring::byRoad()), o.flag("marina", g >= 0), o.raw("}");
+        o.field("why", words::get(why)), o.flag("road", !*why && bring::byRoad()), o.flag("marina", g >= 0), o.raw("}");
     }
     o.raw("]}");
     if (o.ok) emit(kState, json);
@@ -89,7 +96,7 @@ void start() {
     if (const vise_status_t s = a->subscribe_event(a->ctx, view(kDo), heard, nullptr, &g_sub); s != VISE_OK) game::logf("Boat Hoes: no events: %s", vise_status_name(s));
 }
 void stop() {
-    bring::stop(), moor::stop();
+    bring::stop(), moor::stop(), carried::stop();
     const vise_host_api_v1* a = host::api();
     if (a && a->unsubscribe_event && (g_sub.id || g_sub.generation)) a->unsubscribe_event(a->ctx, g_sub), g_sub = {};
     g_file.remove();

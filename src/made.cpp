@@ -3,6 +3,7 @@
 #include <intrin.h>
 #include <windows.h>
 
+#include <cmath>
 #include <cstring>
 
 #include "game.h"
@@ -114,8 +115,10 @@ void presetBack(uint32_t id) {
 struct Job {
     uint32_t look = 0, preset = 0;
     uint64_t holder[4] = {};
+    calls::Vec at;
     int frames = 0;
     bool on = false;
+    void (*away)(const calls::Handle&) = nullptr;  // let go of
 };
 Job g_job;
 void end(bool givePreset) {
@@ -125,7 +128,20 @@ void end(bool givePreset) {
 
 }  // namespace
 
-bool busy() { return g_job.on; }
+bool busy() {
+    calls::Handle v;
+    const Job was = g_job;
+    if (!was.on || !was.away || poll(v) < 1) return g_job.on;
+    // Its task is known by a number only: after another save that can be somebody else's. So only what is where this one was ordered is taken away.
+    const calls::Vec p = calls::position(v);
+    const bool ours = std::hypot(p.x - was.at.x, p.y - was.at.y) < 15;
+    game::logf("nobody wants what was being made any more: %s", ours ? "taken away" : "it is not ours");
+    if (ours) was.away(v);
+    return false;
+}
+void letGo(void (*away)(const calls::Handle&)) {
+    if (g_job.on) g_job.away = away;
+}
 
 static bool run(uint32_t look, uint32_t preset, uint64_t (&cells)[14], const calls::Vec& at, float heading) {
     const uint32_t type = token();
@@ -135,7 +151,7 @@ static bool run(uint32_t look, uint32_t preset, uint64_t (&cells)[14], const cal
     const uint64_t task = host::nativeN(kCreate, cells, 14);
     g_job = {};
     if (!task || !callTwo(where::kPin, g_job.holder, reinterpret_cast<void*>(task)) || !static_cast<uint32_t>(g_job.holder[0])) return g_job = {}, game::logf("nothing can be made: the game gave no task"), false;
-    g_job.look = look, g_job.preset = preset, g_job.on = true;
+    g_job.look = look, g_job.preset = preset, g_job.at = at, g_job.on = true;
     return true;
 }
 bool startModel(uint64_t model, const calls::Vec& at, float heading) {
@@ -168,6 +184,7 @@ int poll(calls::Handle& out) {
     callTwo(where::kUnpin, g_job.holder, nullptr);
     if (t.error || !(t.madeA || t.madeB)) return game::logf("the game did not make it"), end(true), -1;
     out = {t.madeA, t.madeB};
+    if (g_job.away) return end(true), calls::exists(out) ? 1 : -1;  // it gets no look: it is nobody's. Not there: gone with the save before
     if (!g_job.look) return end(false), 1;
     // _EQUIP_VEHICLE_SETUP_FORCED with the setup, as the delivery does: it gives the setup back too.
     const bool on = host::native(0x0BD67FB8D7739376ull, {out.a, out.b, g_job.look, g_job.preset, 1}) & 0xFF;

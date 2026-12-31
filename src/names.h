@@ -7,4 +7,8 @@ namespace names {
 const char* add();
 // The player got this marina: what the car delivery app's notice about a bought property is to say, once the phone is put away.
 void got(int marina);
+// The picture of our phone app, by the 64-bit name VISE gave it: a bought marina's notice shows it, once it is known.
+void appPicture(uint64_t name);
+// The map's words in the game's language: when it has changed. From the mod's script.
+void speak();
 }  // namespace names

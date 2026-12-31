@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "words.h"
+
 namespace mods { struct On; }
 namespace upgrades {
 
@@ -15,16 +17,16 @@ struct Kinds { const char* name; int levels; const char* const* names; };
 
 // Named and priced after the car mod shops' Performance pages (read at Whisler Motorsport with a '98 Stanier, 2026-12-22: Full Engine
 // stock + stages 1-4, Transmission stock + levels 1-3, Induction stock, supercharger, turbo). A boat's propeller stands in for the gearbox.
-inline constexpr const char* kEngineNames[] = {"Stock Engine", "Engine Upgrade Stage 1", "Engine Upgrade Stage 2", "Engine Upgrade Stage 3", "Engine Upgrade Stage 4"};
-inline constexpr const char* kPropellerNames[] = {"Stock Propeller", "Propeller Upgrade Level 1", "Propeller Upgrade Level 2", "Propeller Upgrade Level 3"};
-inline constexpr const char* kTurboNames[] = {"Stock Induction", "Supercharger Upgrade", "Turbo Upgrade"};
+inline constexpr const char* kEngineNames[] = {EN("Stock Engine"), EN("Engine Upgrade Stage 1"), EN("Engine Upgrade Stage 2"), EN("Engine Upgrade Stage 3"), EN("Engine Upgrade Stage 4")};
+inline constexpr const char* kPropellerNames[] = {EN("Stock Propeller"), EN("Propeller Upgrade Level 1"), EN("Propeller Upgrade Level 2"), EN("Propeller Upgrade Level 3")};
+inline constexpr const char* kTurboNames[] = {EN("Stock Induction"), EN("Supercharger Upgrade"), EN("Turbo Upgrade")};
 inline constexpr Kinds kAll[kKinds] = {
-    {"Engine", 5, kEngineNames},
-    {"Propeller", 4, kPropellerNames},
-    {"Induction", 3, kTurboNames},
+    {EN("Engine"), 5, kEngineNames},
+    {EN("Propeller"), 4, kPropellerNames},
+    {EN("Induction"), 3, kTurboNames},
 };
 
-inline constexpr const char* kAbout[kKinds] = {"Adjust the torque and top speed.", "A propeller with more bite: a higher top speed.", "Forced air for the engine: more power."};
+inline constexpr const char* kAbout[kKinds] = {EN("Adjust the torque and top speed."), EN("A propeller with more bite: a higher top speed."), EN("Forced air for the engine: more power.")};
 // Dollars for each level: the car mod shops' prices for the same step (going back to stock costs $200 there too).
 inline constexpr uint32_t kPrice[kKinds][5] = {{200, 900, 1800, 3600, 7200}, {200, 600, 1500, 3700, 0}, {200, 4800, 5400, 0, 0}};
 

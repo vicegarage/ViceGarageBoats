@@ -7,6 +7,7 @@
 
 #include "crew.h"
 #include "dock.h"
+#include "fee.h"
 #include "made.h"
 #include "game.h"
 #include "gifts.h"
@@ -14,6 +15,7 @@
 #include "hooks.h"
 #include "sky.h"
 #include "owned.h"
+#include "words.h"
 
 namespace bring {
 namespace {
@@ -22,7 +24,7 @@ using calls::bits;
 using calls::Handle;
 using calls::two;
 using calls::vehiclesNear;
-using crew::heading, crew::kGirl, crew::loaded, crew::yes;
+using crew::heading, crew::kGirl, crew::yes;
 
 constexpr float kLeaveAt = 4;                      // metres from the player where she jumps off
 constexpr float kNearby = 60;                      // metres: a boat that near is not brought again
@@ -45,13 +47,24 @@ boats::Point g_stood;  // where on the boat she was last seen to move, and when
 float g_height = 0;
 ULONGLONG g_moved = 0;
 
-void to(Step s) { g_step = s, g_since = GetTickCount64(), g_made = g_there = g_byModel = false, g_again = 4000, g_still = 0; }
+crew::Models g_models;
+fee::Fee g_fee;
+uint8_t* g_base = nullptr;  // the game's, for the bank
+void to(Step s) {
+    if (s == Step::none || s == Step::drive) g_models.letGo();  // all is made, or nothing will be
+    g_step = s, g_since = GetTickCount64(), g_made = g_there = g_byModel = false, g_again = 4000, g_still = 0;
+}
 void girlAway() { crew::takeAway(g_girl, crew::kDeletePed); }  // DELETE_PED
 void done(const char* why) {
     if (why) game::logf("the delivery ends: %s", why);
     girlAway();
     g_boat = {}, to(Step::none);
 }
+bool payBack() {  // false: nothing to pay back, or the bank did not take it (gifts::pay logs it)
+    const uint32_t d = g_fee.back();
+    return d && gifts::pay(g_base, d);
+}
+void notBrought() { host::subtitle(payBack() ? EN("The boat could not be delivered. You got your money back.") : EN("The boat could not be delivered. It is back at its marina.")); }
 Handle there(uint32_t look) {  // the boat itself, when it is out somewhere
     const hooks::Twin t = hooks::withLook(look, [](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
     return {t.a, t.b};
@@ -122,42 +135,48 @@ void getAway() {
 static bool g_byRoad = false;
 bool byRoad() { return g_byRoad; }
 bool busy() { return g_step != Step::none || haul::busy(); }
-void forget() { g_boat = g_girl = {}, g_step = Step::none, haul::forget(); }
+void forget() {
+    made::letGo(dock::takeAway);  // another save: whoever began it
+    g_models.letGo(), g_boat = g_girl = {}, g_step = Step::none, g_fee.brought(), haul::forget();
+}
 void stop() { haul::stop(), girlAway(), forget(); }
 
 const char* refusal(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint32_t dollars) {
-    if ((g_step != Step::none && g_step != Step::swim) || haul::busy()) return "A boat is already on its way.";
+    if ((g_step != Step::none && g_step != Step::swim) || (haul::busy() && !haul::waiting())) return EN("A boat is already on its way.");
     owned::Money m;
     if (dollars && (!owned::money(base, m) || m.dollars < dollars)) {
         static ULONGLONG said = 0;  // asked for each boat in the list
         if (GetTickCount64() - said > 5000) said = GetTickCount64(), game::logf("the delivery is refused: money %s, $%llu in %d stacks", owned::money(base, m) ? "read" : "NOT FOUND", static_cast<unsigned long long>(m.dollars), m.count);
-        return "You can't afford the delivery.";
+        return EN("You can't afford the delivery.");
     }
     if (const Handle out = there(look); out) {
         const calls::Vec p = calls::position(ped), b = calls::position(out);
-        if (std::hypot(b.x - p.x, b.y - p.y) < kNearby && sound(out)) return "That boat is already near you.";
+        if (std::hypot(b.x - p.x, b.y - p.y) < kNearby && sound(out)) return EN("That boat is already near you.");
     }
     static boats::Spot s;  // asked for each boat in the list
     static ULONGLONG when = 0;
     if (const ULONGLONG now = GetTickCount64(); now - when > 300) when = now, s = hooks::waterByPlayer(16).spot;
     if (g_byRoad = !s.found && !s.inSight; g_byRoad) return haul::refusal(ped, model);
-    return s.found ? "" : "Look away from the water first.";
+    return s.found ? "" : EN("Look away from the water first.");
 }
 bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint32_t dollars) {
     const auto no = [](const char* t) { return host::subtitle(t), game::logf("Boat Hoes refuses: %s", t), false; };
     if (const char* why = refusal(base, ped, model, look, dollars); *why) return no(why);
-    if (const Handle v = calls::vehicleOf(ped); v && hooks::lookOf(v.a, v.b) == look) return no("You are in that boat already.");
+    if (const Handle v = calls::vehicleOf(ped); v && hooks::lookOf(v.a, v.b) == look) return no(EN("You are in that boat already."));
     const auto fetch = [&] {
         if (const Handle old = there(look); old) dock::takeAway(old), game::logf("the boat is fetched from where it was left");
         girlAway(), dock::out(look), sky::ordered();
     };
+    const bool other = haul::waiting();  // it gives way to this one, as soon as it is sure that this one comes
     const auto pay = [&] {
+        if (other && payBack()) host::subtitle(EN("Your other order is cancelled. You got your money back."));
         owned::Money m;
-        return !dollars || (owned::money(base, m) && gifts::spend(calls::inventoryOf(ped), m, dollars));
+        if (dollars && !(owned::money(base, m) && gifts::spend(calls::inventoryOf(ped), m, dollars))) return false;
+        return g_base = base, g_fee.paid(dollars), true;
     };
     if (g_byRoad) {
         if (!haul::order(ped, model, look)) return false;
-        if (!pay()) return haul::cancel(), no("You don't have the money for the delivery.");
+        if (!pay()) return haul::cancel(), no(EN("You don't have the money for the delivery."));
         return fetch(), true;
     }
     LARGE_INTEGER t0, t1, f;
@@ -166,8 +185,9 @@ bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint
     QueryPerformanceCounter(&t1);
     const boats::Spot s = way.spot;
     game::logf("the way over the water: %s, %d corners, %.2f ms", s.found ? "found" : "none", way.count, (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart);
-    if (!s.found) return no("Boats only come near open water.");
-    if (!pay()) return no("You don't have the money for the delivery.");
+    if (!s.found) return no(EN("Boats only come near open water."));
+    if (other) haul::cancel();
+    if (!pay()) return no(EN("You don't have the money for the delivery."));
     fetch();
     g_model = model, g_look = look, g_spot = s, g_way = way, g_leg = g_tries = 0, g_length = 16, g_boat = {}, to(Step::load);
     const calls::Vec p = calls::position(ped);
@@ -177,20 +197,25 @@ bool order(uint8_t* base, const Handle& ped, uint64_t model, uint32_t look, uint
 
 void frame(const Handle& ped) {
     haul::frame(ped);
+    if (const haul::Result r = haul::result(); r == haul::Result::brought) g_fee.brought();
+    else if (r == haul::Result::back) notBrought();
     if (g_step == Step::none) return;
     const ULONGLONG t = GetTickCount64() - g_since;
-    if (g_step > Step::boat && !calls::exists(g_boat)) return done("the boat is gone");
+    if (g_step > Step::boat && !calls::exists(g_boat)) {
+        if (g_step < Step::out) notBrought();
+        return done("the boat is gone");
+    }
     if (g_step > Step::girl && !calls::exists(g_girl)) return done("she is gone");
     const calls::Vec p = calls::position(ped), b = g_boat ? calls::position(g_boat) : calls::Vec{}, w = g_girl ? calls::position(g_girl) : calls::Vec{};
     switch (g_step) {
     case Step::load:
-        if (const bool a = loaded(g_model), c = loaded(kGirl); a && c) {
+        if (g_models.ready({g_model, kGirl})) {
             size(g_model, g_length, g_width);
             if (const boats::Way way = wayFor(p, nullptr); way.spot.found) g_way = way, g_spot = way.spot, g_for = {p.x, p.y};  // a small one gets closer
             game::logf("%.1f x %.1f m long; it is to stop %s, %.0f m from the player", g_length, g_width, g_way.alongside ? "alongside" : "off the shore", std::hypot(g_way.at[g_way.count - 1].x - p.x, g_way.at[g_way.count - 1].y - p.y));
             return to(Step::boat);
         }
-        if (t > 15000) done("the models did not load");
+        if (t > 15000) notBrought(), done("the models did not load");
         return;
     case Step::boat: {
         // Made from its saved setup, as the game's delivery makes a car; only when that cannot start, from the model and dressed (its random extras stay then).
@@ -222,7 +247,7 @@ void frame(const Handle& ped) {
             game::logf("the boat is made at %.0f, %.0f, %.0f m away; its look: %s", g_spot.x, g_spot.y, std::hypot(g_spot.x - p.x, g_spot.y - p.y), dressed ? "yes" : "NO");
             return to(Step::girl);
         }
-        if (t > 12000 && !made::busy()) host::subtitle("The boat could not be delivered."), done("the boat was not made");
+        if (t > 12000 && !made::busy()) notBrought(), done("the boat was not made");
         return;
     }
     case Step::girl: {
@@ -245,7 +270,10 @@ void frame(const Handle& ped) {
                            (g_way.alongside && g_leg ? boats::arrived(g_way.at[g_leg - 1], g_way.at[g_leg], b.x, b.y, calls::speed(g_boat), g_length) : left < 5);
         if (calls::speed(g_boat) > 1 || t < 5000) g_still = t;
         const float d = std::hypot(b.x - p.x, b.y - p.y);
-        if (d > 400) return done("the player is far away");
+        if (d > 400) {  // not brought: it goes back to its berth, as by road
+            dock::takeAway(g_boat), dock::out(0), notBrought();
+            return done("the player is far away");
+        }
         if (!g_made && d < 24) {
             g_made = true;
             crew::hello(g_girl, ped);
@@ -260,6 +288,7 @@ void frame(const Handle& ped) {
         if (g_there ? calls::speed(g_boat) > 1.5f && GetTickCount64() - since < 5000 : t - g_still < 3000 && t < 60000) return;
         host::native(0x5B6F41FD2C24319Eull, {g_girl.a, g_girl.b, g_boat.a, g_boat.b, 4160, 0, 0, 0, 0});  // TASK_LEAVE_VEHICLE, at once
         game::logf("she stops %.0f m from the player after %llu s, corner %d of %d, %.0f m before it, speed %.1f", d, t / 1000, g_leg + 1, g_way.count, left, calls::speed(g_boat));
+        g_fee.brought();
         return to(Step::out);
     }
     case Step::out:

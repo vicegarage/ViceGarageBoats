@@ -11,13 +11,13 @@ namespace shop::wire {
 constexpr int kVersion = 1;
 
 struct Row {
-    char id[24] = "", label[64] = "", icon[8] = "", title[32] = "", desc[96] = "", price[20] = "", status[80] = "", sign[8] = "", act[8] = "";
+    char id[24] = "", label[96] = "", icon[8] = "", title[32] = "", desc[96] = "", price[20] = "", status[200] = "", sign[8] = "", act[8] = "";
     bool off = false, gain = false, lacking = false;  // lacking: not enough money
     int would[2] = {-1, -1};  // an upgrade: what the first bars of the card would be with it; -1: nothing to say
     int rgb = -1;  // a paint: its colour 0xRRGGBB for the swatch; -1 none
 };
 struct Bar { char name[24] = ""; int value = 0; };                 // value: tenths, 0 to 100
-struct Fact { char name[24] = "", text[32] = ""; };
+struct Fact { char name[24] = "", text[64] = ""; };
 struct State {
     char title[64] = "", make[40] = "", model[40] = "", bank[20] = "";
     int bars = 0, facts = 0, rating = 0;  // the card's second and third page; an empty one is not shown
@@ -27,7 +27,7 @@ struct State {
     // The tabs, as the car mod shops have them: Services, Cosmetics, Performance, and the boats.
     int services = 0, cosmetics = 0, performances = 0, stored = 0, bodyworks = 0;  // bodywork: the boat's parts, a tab as in the car mod shops
     Row service[6], cosmetic[16], performance[8], boat[64], bodywork[48];
-    char ask[48] = "";    // a question over the menu, to be answered with yes or no
+    char ask[120] = "";    // a question over the menu, to be answered with yes or no
     char under[32] = "";  // the page the open one was opened from, if any: its name
     char page[32] = "";  // a page is open (Respray, Engine ...): its rows are sub, and the boats are not sent
     int subs = 0;
@@ -42,10 +42,15 @@ struct State {
     int typeAt = 0, types = 0;
 };
 
+// Texts are kept in English and turned into the game's language as they are written: words::get, or as they are.
+using Say = const char* (*)(const char*);
+inline const char* asItIs(const char* text) { return text; }
+
 struct Out {
     char* p;
     size_t cap, n = 0;
     bool ok = true;
+    Say say = asItIs;
     void raw(const char* s) {
         const size_t l = strlen(s);
         if (!ok || n + l >= cap) { ok = false; return; }
@@ -64,6 +69,7 @@ struct Out {
         raw("\"");
     }
     void field(const char* name, const char* v) { raw(",\""), raw(name), raw("\":"), str(v); }
+    void says(const char* name, const char* v) { field(name, say(v)); }
     void flag(const char* name, bool v) { raw(",\""), raw(name), raw(v ? "\":true" : "\":false"); }
     void num(const char* name, int v) {
         char b[16];
@@ -78,7 +84,7 @@ inline void rows(Out& o, const char* name, const Row* r, int n, bool common = fa
     if (common && n >= 3) {
         const auto same = [](const Row& a, const Row& b) { return !strcmp(a.price, b.price) && !strcmp(a.status, b.status) && !strcmp(a.act, b.act) && a.off == b.off && a.lacking == b.lacking; };
         c = same(r[0], r[1]) || same(r[0], r[2]) ? &r[0] : &r[1];
-        o.raw(",\"all\":{\"price\":"), o.str(c->price), o.field("status", c->status), o.field("act", c->act), o.flag("off", c->off), o.flag("short", c->lacking), o.raw("}");
+        o.raw(",\"all\":{\"price\":"), o.str(c->price), o.says("status", c->status), o.says("act", c->act), o.flag("off", c->off), o.flag("short", c->lacking), o.raw("}");
     }
     o.raw(",\""), o.raw(name), o.raw("\":[");
     for (int i = 0; i < n; i++) {
@@ -86,12 +92,12 @@ inline void rows(Out& o, const char* name, const Row* r, int n, bool common = fa
         // missing text as empty, a missing flag as false, and a missing title as the label.
         const Row& w = r[i];
         o.raw(i ? ",{\"id\":" : "{\"id\":"), o.str(w.id);
-        const auto text = [&o](const char* name, const char* v) { if (*v) o.field(name, v); };
+        const auto text = [&o](const char* name, const char* v) { if (*v) o.says(name, v); };
         text("label", w.label), text("icon", w.icon), text("desc", w.desc), text("sign", w.sign);
         if (c) {
             if (strcmp(w.price, c->price)) o.field("price", w.price);
-            if (strcmp(w.status, c->status)) o.field("status", w.status);
-            if (strcmp(w.act, c->act)) o.field("act", w.act);
+            if (strcmp(w.status, c->status)) o.says("status", w.status);
+            if (strcmp(w.act, c->act)) o.says("act", w.act);
             if (w.off != c->off) o.flag("off", w.off);
             if (w.lacking != c->lacking) o.flag("short", w.lacking);
         } else {
@@ -108,26 +114,40 @@ inline void rows(Out& o, const char* name, const Row* r, int n, bool common = fa
     o.raw("]");
 }
 // Its length, or 0 when it doesn't fit.
-inline size_t stateJson(const State& s, char* to, size_t cap) {
+inline size_t stateJson(const State& s, char* to, size_t cap, Say say = asItIs) {
     Out o{to, cap};
+    o.say = say;
     o.raw("{\"v\":1,\"open\":true"), o.flag("busy", s.busy), o.field("title", s.title), o.field("bank", s.bank), o.field("make", s.make), o.field("model", s.model);
     o.num("rating", s.rating), o.raw(",\"bars\":[");
-    for (int i = 0; i < s.bars; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(s.bar[i].name), o.num("value", s.bar[i].value), o.raw("}");
+    for (int i = 0; i < s.bars; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(say(s.bar[i].name)), o.num("value", s.bar[i].value), o.raw("}");
     o.raw("],\"facts\":[");
-    for (int i = 0; i < s.facts; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(s.fact[i].name), o.field("text", s.fact[i].text), o.raw("}");
+    for (int i = 0; i < s.facts; i++) o.raw(i ? ",{\"name\":" : "{\"name\":"), o.str(say(s.fact[i].name)), o.says("text", s.fact[i].text), o.raw("}");
     o.raw("]");
-    o.field("page", s.page);
-    if (s.under[0]) o.field("under", s.under);
+    o.says("page", s.page);
+    if (strcmp(say(s.page), s.page)) o.field("key", s.page);  // the menu knows a page by its English name
+    if (s.under[0]) o.says("under", s.under);
     if (s.ask[0]) o.field("ask", s.ask);
     if (s.step) o.flag("step", true);
     if (s.swatch) {
         o.flag("swatch", true), o.raw(",\"groups\":[");
-        for (int i = 0; i < s.groups; i++) o.raw(i ? "," : ""), o.str(s.group[i]);
+        for (int i = 0; i < s.groups; i++) o.raw(i ? "," : ""), o.str(say(s.group[i]));
         o.raw("]"), o.num("group", s.groupAt);
-        if (s.types) o.field("type", s.type), o.num("typeAt", s.typeAt), o.num("types", s.types);
+        if (s.types && say(s.type) != s.type) o.field("finish", s.type);  // the menu draws it by its English name
+        if (s.types) o.says("type", s.type), o.num("typeAt", s.typeAt), o.num("types", s.types);
     }
     rows(o, "services", s.service, s.services), rows(o, "cosmetics", s.cosmetic, s.cosmetics), rows(o, "performance", s.performance, s.performances);
     rows(o, "bodywork", s.bodywork, s.page[0] ? 0 : s.bodyworks), rows(o, "stored", s.boat, s.page[0] ? 0 : s.stored), rows(o, "sub", s.sub, s.page[0] ? s.subs : 0, s.swatch), o.raw("}");
+    return o.ok ? o.n : 0;
+}
+
+// The menus' own texts: {"v":1,"words":{"BACK":"..."}}, only those that have a translation. 0: it doesn't fit.
+inline size_t wordsJson(const char* const* texts, int n, char* to, size_t cap, Say say) {
+    Out o{to, cap};
+    o.raw("{\"v\":1,\"words\":{");
+    bool any = false;
+    for (int i = 0; i < n; i++)
+        if (const char* t = say(texts[i]); strcmp(t, texts[i])) o.raw(any ? "," : ""), o.str(texts[i]), o.raw(":"), o.str(t), any = true;
+    o.raw("}}");
     return o.ok ? o.n : 0;
 }
 

@@ -155,6 +155,7 @@ template <class Pay> int payFrom(const owned::Money& money, uint32_t dollars, Pa
     return again;
 }
 
+constexpr ULONGLONG kAnswer = 20000;  // ms for the answer to a payment. One given up too early still goes through: the money gone, and nothing for it
 bool buy(uint32_t inventory, const owned::Money& money, uint32_t item, uint32_t dollars, uint32_t parentLo, uint32_t parentHi, uint32_t slot) {
     if (!ready()) return false;
     alignas(16) static uint32_t m[64];
@@ -167,7 +168,7 @@ bool buy(uint32_t inventory, const owned::Money& money, uint32_t item, uint32_t 
     const int status = payFrom(money, dollars, [&] {
         const uint64_t token = host::native(0x33A0BCDC3D828DE9ull, {s32(inventory), reinterpret_cast<uint64_t>(m)});
         int is = 1;
-        for (const ULONGLONG end = GetTickCount64() + 5000; GetTickCount64() < end && (is = statusOf(inventory, token)) == 1;) host::wait(0);
+        for (const ULONGLONG end = GetTickCount64() + kAnswer; GetTickCount64() < end && (is = statusOf(inventory, token)) == 1;) host::wait(0);
         return is;
     });
     if (status != 5) game::logf("%08X could not be bought: status %d", item, status);
@@ -185,7 +186,7 @@ bool spend(uint32_t inventory, const owned::Money& money, uint32_t dollars) {
     const int status = payFrom(money, dollars, [&] {
         const uint64_t token = host::native(0xC18C6FA3D796192Aull, {s32(inventory), reinterpret_cast<uint64_t>(m)});
         int is = 1;
-        for (const ULONGLONG end = GetTickCount64() + 5000; GetTickCount64() < end && (is = statusOf(inventory, token)) == 1;) host::wait(0);
+        for (const ULONGLONG end = GetTickCount64() + kAnswer; GetTickCount64() < end && (is = statusOf(inventory, token)) == 1;) host::wait(0);
         return is;
     });
     if (status != 5) game::logf("$%u could not be taken: status %d", dollars, status);
@@ -207,7 +208,7 @@ bool sellOff(uint32_t inventory, const owned::Vehicle& v) {
     host::native(0xDBEAF62AAB3C57DDull, {batch, reinterpret_cast<uint64_t>(info)});
     const uint64_t token = host::native(0x0F6ED769F4BE5742ull, {batch});
     int status = 1;
-    for (const ULONGLONG end = GetTickCount64() + 5000; GetTickCount64() < end && (status = statusOf(inventory, token)) == 1;) host::wait(0);
+    for (const ULONGLONG end = GetTickCount64() + kAnswer; GetTickCount64() < end && (status = statusOf(inventory, token)) == 1;) host::wait(0);
     if (status != 5) game::logf("%08X could not be taken out of the records: status %d", v.key, status);
     return status == 5;
 }

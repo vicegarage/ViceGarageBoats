@@ -5,6 +5,8 @@
 #pragma once
 #include <cstdint>
 
+#include "words.h"
+
 namespace paints {
 
 struct Colour { uint32_t name; uint32_t item[10]; };
@@ -275,29 +277,29 @@ inline constexpr Colour kColours[] = {
     {0x87DD903B, {0x833381C1, 0x05DC4BAC, 0x4F59376F, 0x9DE4A4BB, 0x63957C69, 0xF6CCACA3, 0xB7D4E2A4, 0x4BD22404, 0x965093B7, 0xE1F9A0E1}},
     {0xF8194CE9, {0xAA23D3F0, 0xE9958D90, 0x497EF6CA, 0xB537BE74, 0xCDFE7BA1, 0xAEB1D5E6, 0x680958A0, 0xC56F57D9, 0x2FCC837D, 0x6A996EC4}},
 };
-inline constexpr Group kGroups[] = {{"Black", 0, 13}, {"Gray", 13, 25}, {"White", 38, 5}, {"Red", 43, 22}, {"Blue", 65, 52}, {"Green", 117, 39}, {"Pink", 156, 18}, {"Purple", 174, 8}, {"Orange", 182, 10}, {"Yellow", 192, 13}, {"Brown", 205, 29}, {"Beige", 234, 16}};
+inline constexpr Group kGroups[] = {{EN("Black"), 0, 13}, {EN("Gray"), 13, 25}, {EN("White"), 38, 5}, {EN("Red"), 43, 22}, {EN("Blue"), 65, 52}, {EN("Green"), 117, 39}, {EN("Pink"), 156, 18}, {EN("Purple"), 174, 8}, {EN("Orange"), 182, 10}, {EN("Yellow"), 192, 13}, {EN("Brown"), 205, 29}, {EN("Beige"), 234, 16}};
 constexpr int kColourCount = 250;
 // The paint types of the car mod shops, cheapest first as the shops list them, each with its item for the three colour zones. Read
 // 2026-12-22 at four mod shops: no one shop has them all (two, nine, ten and ten types). Every colour goes with every type.
 inline constexpr Type kTypes[] = {
-    {"Gloss", {0xFB76CEB1, 0x6FDFBF3F, 0xF33FD98E, 0x94C04466, 0x0428811B}},
-    {"Smooth Gloss", {0x4222A189, 0x6706BD26, 0x7A8F0A6E, 0xD62841C3, 0xECF61D66}},
-    {"Solid Matte", {0x630AF3E6, 0xF36E3644, 0xFE2C6D59, 0x2CAA6AFB, 0xB248091C}},
-    {"Solid Satin", {0xE3F888F4, 0xCDC6CD1E, 0x2CC959A4, 0xD4D6E739, 0xF7F8672E}},
-    {"Solid Metallic", {0x11682522, 0x642A68CA, 0xDE2F9A81, 0x9438CE08, 0x2FD9CA46}},
-    {"Premium Metallic", {0x602B7B9F, 0x48BFC8DF, 0x3B5236A3, 0x2C237562, 0x94E23422}},
-    {"Matte Metallic", {0x3EC79964, 0x3AFA0810, 0x19A3FA89, 0x10C5820E, 0x05AC7C01}},
-    {"Satin Metallic", {0xB9FDD85A, 0x9EDC4DB3, 0x14BE0963, 0xE5B22796, 0x0172737E}},
-    {"Pearlescent", {0x84E6741C, 0x7EA0619C, 0x9CCC8E07, 0x6F9694EF, 0x43383A63}},
-    {"Flip", {0xC66B774D, 0x9B841B5B, 0x807D555D, 0xAAE60909, 0xB6CF217F}},
-    {"Fine Flake Glitter", {0x3A881D1F, 0x62F54CA1, 0xF7EAD461, 0x66D03DB5, 0xC5C465D4}},
-    {"Medium Flake Glitter", {0xDF06FF69, 0x646CE67C, 0x3FBB84EC, 0x74FE856A, 0x8F24E49A}},
-    {"Large Flake Glitter", {0x5AA0677C, 0x80F7B8A4, 0x5AF820C9, 0xCD7E7C52, 0x7CDAAF3E}},
-    {"Fine Flake Glitter Flip", {0xC5B6704A, 0x9CB3DDF1, 0x68F821B8, 0x7BC328F5, 0xE5060309}},
-    {"Medium Flake Glitter Flip", {0xA108A523, 0xE9DBC3F6, 0xA899989A, 0x6DFBBBCD, 0x21FAFC64}},
-    {"Large Flake Glitter Flip", {0xCC01BC50, 0x833E9362, 0x15931DDE, 0xF866E032, 0x9117981A}},
-    {"Brushed Metal", {0xCF8F7112, 0x8780F007, 0x442E22C6, 0x010D7CED, 0x4BFF5A5C}},
-    {"Chrome", {0xD7D4FABA, 0xE82E4E98, 0x147395C8, 0x9D82D9BA, 0x9D82BBF2}},
+    {EN("Gloss"), {0xFB76CEB1, 0x6FDFBF3F, 0xF33FD98E, 0x94C04466, 0x0428811B}},
+    {EN("Smooth Gloss"), {0x4222A189, 0x6706BD26, 0x7A8F0A6E, 0xD62841C3, 0xECF61D66}},
+    {EN("Solid Matte"), {0x630AF3E6, 0xF36E3644, 0xFE2C6D59, 0x2CAA6AFB, 0xB248091C}},
+    {EN("Solid Satin"), {0xE3F888F4, 0xCDC6CD1E, 0x2CC959A4, 0xD4D6E739, 0xF7F8672E}},
+    {EN("Solid Metallic"), {0x11682522, 0x642A68CA, 0xDE2F9A81, 0x9438CE08, 0x2FD9CA46}},
+    {EN("Premium Metallic"), {0x602B7B9F, 0x48BFC8DF, 0x3B5236A3, 0x2C237562, 0x94E23422}},
+    {EN("Matte Metallic"), {0x3EC79964, 0x3AFA0810, 0x19A3FA89, 0x10C5820E, 0x05AC7C01}},
+    {EN("Satin Metallic"), {0xB9FDD85A, 0x9EDC4DB3, 0x14BE0963, 0xE5B22796, 0x0172737E}},
+    {EN("Pearlescent"), {0x84E6741C, 0x7EA0619C, 0x9CCC8E07, 0x6F9694EF, 0x43383A63}},
+    {EN("Flip"), {0xC66B774D, 0x9B841B5B, 0x807D555D, 0xAAE60909, 0xB6CF217F}},
+    {EN("Fine Flake Glitter"), {0x3A881D1F, 0x62F54CA1, 0xF7EAD461, 0x66D03DB5, 0xC5C465D4}},
+    {EN("Medium Flake Glitter"), {0xDF06FF69, 0x646CE67C, 0x3FBB84EC, 0x74FE856A, 0x8F24E49A}},
+    {EN("Large Flake Glitter"), {0x5AA0677C, 0x80F7B8A4, 0x5AF820C9, 0xCD7E7C52, 0x7CDAAF3E}},
+    {EN("Fine Flake Glitter Flip"), {0xC5B6704A, 0x9CB3DDF1, 0x68F821B8, 0x7BC328F5, 0xE5060309}},
+    {EN("Medium Flake Glitter Flip"), {0xA108A523, 0xE9DBC3F6, 0xA899989A, 0x6DFBBBCD, 0x21FAFC64}},
+    {EN("Large Flake Glitter Flip"), {0xCC01BC50, 0x833E9362, 0x15931DDE, 0xF866E032, 0x9117981A}},
+    {EN("Brushed Metal"), {0xCF8F7112, 0x8780F007, 0x442E22C6, 0x010D7CED, 0x4BFF5A5C}},
+    {EN("Chrome"), {0xD7D4FABA, 0xE82E4E98, 0x147395C8, 0x9D82D9BA, 0x9D82BBF2}},
 };
 constexpr int kTypeCount = 18;
 // The car mod shops' price for a respray in each type, dollars.

@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "words.h"
+
 namespace shops {
 
 // Each shop has a garage with its door open (seen 2026-12-21): a boat that fits stands in it on a trailer while the menu is open.
@@ -66,7 +68,7 @@ static_assert(sizeof(kPlaces) / sizeof(kPlaces[0]) == kCount && sizeof(kMapNames
 inline constexpr uint32_t kAboutKey = 0x2F339D60;
 // A Pay 'n' Spray's words about itself, by how far the story is (read 2026-12-22 from the game's text): ours replace them for our shops.
 inline constexpr uint32_t kSprayAbout[] = {0x5F9F969A, 0x78438F03, 0x94493FB7, 0xA68F16EC, 0x69C743F8};
-inline constexpr char kAbout[] = "Boatyard offering repairs for your boats. They also register boats and give them a berth in your nearest marina.";
+inline constexpr char kAbout[] = EN("Boatyard offering repairs for your boats. They also register boats and give them a berth in your nearest marina.");
 // Their own group on the map, a row of the Vehicles category beside Mod Shops and Pay 'n' Sprays (the user, 2026-12-22), and its name.
 inline constexpr uint32_t kGroup = 0x7647B5C0;  // also the text of its name, as the game's groups have
 inline constexpr char kGroupName[] = "Rub 'n' Tug Marine";

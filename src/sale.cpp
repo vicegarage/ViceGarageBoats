@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "marinas.h"
+#include "words.h"
 
 namespace sale {
 
@@ -21,9 +22,9 @@ int HomeGate::ask(uint64_t nowMs, bool playing, int home) {
 bool onSale(int marina, int home) { return home >= marinas::kAll[marina].home; }
 const char* whyNoMarina(int home) {
     for (int g = 0; g < marinas::kCount; g++)
-        if (onSale(g, home)) return "You need a marina to register a boat";
+        if (onSale(g, home)) return EN("You need a marina to register a boat");
     static_assert(marinas::kAll[0].home == 2);  // the first one
-    return "Marinas go on sale with your 2nd home";
+    return EN("Marinas go on sale with your 2nd home");
 }
 
 uint32_t registerFee(uint32_t price, uint32_t percent) {

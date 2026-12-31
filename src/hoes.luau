@@ -12,8 +12,103 @@ if not hasKit then
     return
 end
 local Draw, Input = UI.draw, UI.input
-Input.bind("accept", { "SHIFT", "RETURN" }, nil, "Shift")
-Input.bind("back", { "R", "BACK" }, nil, "R")
+-- letters >>
+-- Letters the kit's font lacks (Chinese, Cyrillic) are in ONE picture for all scripts, made by VISE. One more letter: a new picture, and the
+-- old one is gone at once; text drawn with it that is still on its way to the screen stops the game then. So no script of ours asks while any of
+-- them draws such text: it tells the others, all leave those texts out for some frames, then it asks, and they are back with the new picture.
+-- Also the kit's own text() and measure() ask for a letter they don't know: ours stand in front of them. Nothing of this happens in a
+-- language without such letters. These lines are the same in every script of the ViceGarage family (tools/letters.luau, letters.py).
+local Letters: any = { need = function(_t: any) end, tick = function(_dt: number, _framed: boolean) end }
+if UI and UI.need_text and UI.text_ready then
+    local HUSH, MOST = 5, 900  -- frames: without such text before a letter is asked for; for a picture that never comes
+    local kit, bus, me = Draw, vise.events, tostring({})
+    local given: { [string]: boolean } = {}  -- there, or asked for once: a letter Windows has no font for is not waited for again
+    local known = 0
+    local wanted: { string } = {}
+    local busy: { [string]: number } = {}    -- the other scripts that are at it -> frames until we stop believing it
+    local stage, left, stale = "", 0, 0
+
+    local function high(s: any): boolean return type(s) == "string" and string.find(s, "[\196-\255]") ~= nil end
+    local function tell(on: boolean) bus.emit("vicegarage.letters", { who = me, busy = on }) end
+    local function collect(v: any)
+        if type(v) == "table" then
+            for _, x in pairs(v) do collect(x) end
+        elseif high(v) and not given[v] and not UI.text_ready(v) then
+            given[v] = true
+            table.insert(wanted, v)
+        end
+    end
+    -- Every text in it that may be drawn: before it is.
+    function Letters.need(t: any)
+        collect(t)
+        if #wanted > 0 and stage == "" then
+            stage, left = "hush", HUSH
+            tell(true)
+        end
+    end
+    -- Every frame. framed: the script runs the kit's frame itself in this one.
+    function Letters.tick(dt: number, framed: boolean)
+        for who, n in pairs(busy) do busy[who] = if n > 1 then n - 1 else nil end
+        stale = if UI.text_ready() then 0 else stale + 1
+        if stage == "" then return end
+        left -= 1
+        if stage == "hush" and left <= 0 then
+            pcall(UI.need_text, table.concat(wanted))
+            table.clear(wanted)
+            stage, left = "make", MOST
+        elseif stage == "make" and (left <= 0 or UI.text_ready()) then
+            if #wanted > 0 then
+                stage, left = "hush", 1  -- more came meanwhile: the others are still quiet
+            else
+                stage = ""
+                tell(false)
+            end
+        end
+        if not framed then  -- the kit looks for its new picture at the start of a frame
+            kit.begin_frame(dt)
+            kit.end_frame()
+        end
+    end
+    local function hidden(s: any): boolean
+        if not high(s) then return false end
+        if not given[s] then
+            if UI.text_ready(s) then
+                known += 1
+                if known > 3000 then table.clear(given) known = 0 end
+                given[s] = true
+            else
+                Letters.need({ s })
+            end
+        end
+        return stage ~= "" or next(busy) ~= nil or (stale > 0 and stale < MOST)
+    end
+    bus.on("vicegarage.letters", function(p: any)
+        if type(p) ~= "table" or type(p.who) ~= "string" or p.who == me then return end
+        busy[p.who] = if p.busy == true then MOST + 60 else nil
+    end)
+    Draw = setmetatable({
+        text = function(s: string, x: number, y: number, o: any): (number, number)
+            if hidden(s) then
+                local size = o and o.size or 16
+                return size * #s / 3, size
+            end
+            return kit.text(s, x, y, o)
+        end,
+        measure = function(s: string, size: number, ...): any
+            if hidden(s) then return size * #s / 3 end
+            return kit.measure(s, size, ...)
+        end,
+    }, { __index = kit }) :: any
+end
+-- letters <<
+
+-- The app's own texts in the game's language: the plugin sends those it has.
+local ours: any = {}
+local function T(s: string): string return ours[s] or s end
+-- Enter, Backspace and the arrows of our own. Every other key is the player's: it comes through the game's controls (listen), whatever it was
+-- rebound to.
+Input.bind("accept", { "RETURN" }, nil, "Shift")
+Input.bind("back", { "BACK" }, nil, "R")
 
 local app: number? = nil
 local picture: string? = nil
@@ -46,7 +141,8 @@ local W, H = 690, 1206
 local NATIVE = {
     model = "0xC9C4698B309482AE", right = "0x562E4C2A72A20A2F", left = "0xECDA45FE2912BC38", make = "0x1C97BB4B57671734", drop = "0xB349B42239365CDF",
     put = "0x8322B5196D98C143", shown = "0x05DB53CE80F94EE6", into = "0xD72A98A81AAF321E", screen = "0x92C93F43E72CA7D7", modelOf = "0x6DEF2C9A2589560C",
-    ped = "0x6471F11FF69D8A77", off = "0xF863094301664992", press = "0x045C4FA1175DA798",
+    ped = "0x6471F11FF69D8A77", off = "0xF863094301664992", press = "0x045C4FA1175DA798", on = "0xA29B3EAACAEDDFDA",
+    pressed = "0x6A8DA5B50C5DE432",
 } -- vise-validate: ignore
 local function call(name: string, sig: string, ...: any): any
     local ok, r = pcall(vise.native.call, NATIVE[name], sig, ...)
@@ -139,10 +235,10 @@ local function photo(b: any, x: number, y: number, h: number): boolean
 end
 
 local function listPage()
-    words("My Boats", LEFT - 2, 64, 21, "bold", YELLOW)
+    words(T("My Boats"), LEFT - 2, 64, 21, "bold", YELLOW)
     local boats = state.boats
     if #boats == 0 then
-        words("You have no registered boats.", LEFT, 160, 17, "plain", GREY)
+        words(T("You have no registered boats."), LEFT, 160, 17, "plain", GREY)
         return
     end
     if at < first then first = at elseif at > first + SHOWN - 1 then first = at - SHOWN + 1 end
@@ -172,12 +268,12 @@ local function boatPage()
     local why = tostring(b.why or "")
     local d = if photo(b, 309 - 220, 138, 260) then 268 else 0 -- how far the lines go down for the picture
     box(LEFT, 146 + d, WIDE, 176, row == 1)
-    words("Request", LEFT + 24, 180 + d, 20, "bold", if why == "" then WHITE else GREY)
+    words(T("Request"), LEFT + 24, 180 + d, 20, "bold", if why == "" then WHITE else GREY)
     Draw.round_rect(LEFT + WIDE - 150, 164 + d, 128, 52, 26, BLACK)
     words(tostring(state.price), LEFT + WIDE - 86, 181 + d, 18, "bold", YELLOW, "center")
-    words(if why ~= "" then why elseif b.road then "Brought by truck, on its trailer." else "Delivered to the water near you.", LEFT + 24, 264 + d, 17, "plain", if why == "" then WHITE else GREY, nil, WIDE - 48)
+    words(if why ~= "" then why elseif b.road then T("Brought by truck, on its trailer.") else T("Delivered to the water near you."), LEFT + 24, 264 + d, 17, "plain", if why == "" then WHITE else GREY, nil, WIDE - 48)
     box(LEFT, 346 + d, WIDE, 86, row == 2)
-    words("Set Destination", LEFT + 24, 379 + d, 20, "bold", if b.marina then WHITE else GREY)
+    words(T("Set Destination"), LEFT + 24, 379 + d, 20, "bold", if b.marina then WHITE else GREY)
     Draw.shape("circle", LEFT + WIDE - 70, 366 + d, 46, 46, TEAL)
     sign(PIN, LEFT + WIDE - 47, 389 + d, 34, INK)
 end
@@ -236,7 +332,7 @@ local function splash()
         -- the name and the line under it, over the water
         words("Boat Hoes", 312, 814, 46, "bold", { 120, 4, 50 }, "center")
         words("Boat Hoes", 309, 810, 46, "bold", WHITE, "center")
-        words("Your boat. Our girls. No questions asked.", 309, 876, 17, "plain", { 255, 150, 190 }, "center")
+        words(T("Your boat. Our girls. No questions asked."), 309, 876, 17, "plain", { 255, 150, 190 }, "center")
     end
     -- the bar: it fills while it shows, then a light runs along it until the boats are there
     local bw, bx, by = 300, 159, backdrop and 1040 or 960  -- under the boat in the picture
@@ -264,6 +360,36 @@ local PHONE_KEYS = {
     0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05CA7C52, 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4, 0x65F9EC5B, 0x82A9B758, 0xDEB34313,
     0x37933367, 0xC7B5340A, 0x22A3B800, 0x156F7119, 0x43DBF61F, 0x308588E6, 0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0, 0x771D6E13, 0x7C0162C0,
 }
+-- Not every press reaches the kit through VISE: a PlayStation pad without SDL, and the keys of a mod that has them rebound (JF PC Native
+-- Controls), reach the game alone. The game says "not pressed" of a control that is off. So each is on for the moment it is asked about,
+-- here and not by the kit, which keeps its first answer of a frame, and off again before the phone could hear it. Until a first button
+-- was heard the phone keeps its own Back: there is always a way out.
+local BACK_KEYS = { [0x308588E6] = true, [0x22A3B800] = true, [0x156F7119] = true }
+local READ = {
+    up = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71 }, down = { 0x4403F97F, 0xB1DA5574, 0x05CA7C52 },
+    accept = { 0x43DBF61F, 0x37933367, 0xC7B5340A }, back = { 0x308588E6, 0x22A3B800, 0x156F7119 },
+}
+local heard = false
+local down: { [string]: boolean } = {}
+local answers: { [string]: () -> boolean } = {}
+for a in pairs(READ) do answers[a] = function(): boolean return down[a] == true end end
+local function listen(dt: number)
+    for a, list in pairs(READ) do
+        down[a] = false
+        for _, h in ipairs(list) do
+            call("on", "i32,u32,b->", 0, h, true)
+            if call("pressed", "i32,u32->b", 0, h) == true then down[a] = true end
+        end
+    end
+    if Input.use_game_controls then Input.use_game_controls(answers) end  -- each time: the kit puts its own in when it starts
+    Input.poll(dt)
+    for a in pairs(READ) do
+        if Input.held(a) then heard = true end
+    end
+    for _, h in ipairs(PHONE_KEYS) do
+        if heard or not BACK_KEYS[h] then call("off", "i32,u32,b->", 0, h, false) end
+    end
+end
 local function close()
     if not open then return end
     open, page, hold = false, false, 0.35
@@ -299,10 +425,17 @@ end
 ev.on("vicegarage.boathoes.state", function(p: any)
     if type(p) == "table" and (tonumber(p.v) or 0) == V and type(p.boats) == "table" then
         state = p
+        Letters.need(p)
         local n = tostring(p.ordered or "")
         if ordered ~= nil and n ~= ordered and open then close() putAway = 2 end
         ordered = n
     end
+end)
+
+ev.on("vicegarage.boathoes.words", function(p: any)
+    if type(p) ~= "table" or type(p.words) ~= "table" then return end
+    ours = p.words
+    Letters.need(ours)
 end)
 
 ev.on("vicegarage.pictures.have", function(p: any)
@@ -314,6 +447,7 @@ end)
 vise.on_tick(function(dt: number)
     local g = (vise :: any).gameui
     if type(g) ~= "table" or not g.available() then return end
+    Letters.tick(dt, open)
     if not app then
         wait -= dt
         if wait > 0 then return end
@@ -330,23 +464,21 @@ vise.on_tick(function(dt: number)
             if type(k) == "string" then backdrop = k end
         end
         local id = g.phone.app_add("vicegarage_boathoes", "Boat Hoes", picture)
-        if type(id) == "number" then app = id say("on the phone") end
+        if type(id) == "number" then app = id say("on the phone") send("picture", picture) end
         return
     end
     local pressed = g.phone.app_poll(app) == app
     if pressed and not open and hold <= 0 then
         open, page, at, first, since, state, asked = true, false, 1, 1, 0.0, nil, 0.0
         have, askedPics, answered = {}, 0.0, true
-        Input.poll(dt)
-        Input.settle()
+        listen(dt)
+        Input.settle()  -- the press that opened the app
+        heard = false
         say("opened")
-    end
-    if open or hold > 0 then
-        for _, h in ipairs(PHONE_KEYS) do call("off", "i32,u32,b->", 0, h, false) end
     end
     if not open then
         if hold > 0 then
-            Input.poll(dt)
+            listen(dt)
             if not Input.held("back") and not Input.held("accept") then hold -= dt end
         elseif putAway > 0 then
             putAway -= 1
@@ -359,7 +491,7 @@ vise.on_tick(function(dt: number)
     if asked <= 0 then asked = 0.5 send("open") end  -- the price and the refusal follow what happens around the player
     askedPics -= dt
     if state and askedPics <= 0 then askedPics = 2 askPictures() end  -- a picture may be made meanwhile, or the mod be taken away
-    Input.poll(dt)
+    listen(dt)
     buttons()
     if not open then return end
     if not g.phone.is_open() then return close() end

@@ -1,10 +1,12 @@
 #include "host.h"
+#include "chain.h"
 #include <windows.h>
 #include <atomic>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include "vise.h"
+#include "words.h"
 
 namespace host {
 namespace {
@@ -105,8 +107,16 @@ void log(const char* line) {
 }
 
 void subtitle(const char* text) {
-    const uint64_t args[] = {reinterpret_cast<uint64_t>(text), static_cast<uint64_t>(kSeconds * 1000)};
+    const uint64_t args[] = {reinterpret_cast<uint64_t>(words::get(text)), static_cast<uint64_t>(kSeconds * 1000)};
     if (const vise_host_api_v1* a = g_api) invoke(a, kSubtitle, args, 2, nullptr);
+}
+
+// Two of the game's big notices one after the other lock its phone: it opens and hears no button (B-133). So one in a session, of all our mods together:
+// the first to come here makes the name and keeps it. Every later text is a line at the bottom.
+static bool firstNotice() {
+    char name[64];
+    snprintf(name, sizeof(name), "Local\\ViceGarage.notice.%lu", GetCurrentProcessId());
+    return CreateMutexA(nullptr, FALSE, name) && GetLastError() != ERROR_ALREADY_EXISTS;
 }
 
 void notify(const char* text) {
@@ -116,7 +126,7 @@ void notify(const char* text) {
     memcpy(&seconds, &kSeconds, sizeof(seconds));
     uint64_t id = 0;
     const uint64_t hint[] = {reinterpret_cast<uint64_t>("ViceGarageBoats"), reinterpret_cast<uint64_t>(text), seconds, 0, 0, 0, 0};
-    if (invoke(a, kHint, hint, 7, &id) == VISE_OK && id) return;
+    if (firstNotice() && invoke(a, kHint, hint, 7, &id) == VISE_OK && id) return;
     char line[300];
     snprintf(line, sizeof(line), "ViceGarageBoats: %s", text);
     const uint64_t subtitle[] = {reinterpret_cast<uint64_t>(line), static_cast<uint64_t>(kSeconds * 1000)};
@@ -161,9 +171,8 @@ const char* hook(uint32_t rva, void* ours, void** was) {
     }
     if (s == VISE_ERR_ALREADY_REGISTERED && g_linkCount < static_cast<int>(sizeof(g_links) / sizeof(g_links[0])))
         if (volatile LONG64* slot = slotAt(rva)) {
-            const LONG64 there = *slot, mine = static_cast<LONG64>(reinterpret_cast<uintptr_t>(ours));
-            *was = reinterpret_cast<void*>(static_cast<uintptr_t>(there));  // before ours can be called
-            if (InterlockedCompareExchange64(slot, mine, there) != there) return "another mod is changing it";
+            const LONG64 mine = static_cast<LONG64>(reinterpret_cast<uintptr_t>(ours)), there = chain::front(slot, mine, was);
+            if (!there) return "another mod is changing it";
             g_links[g_linkCount++] = {slot, there, mine};
             return nullptr;
         }

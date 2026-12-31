@@ -4,7 +4,7 @@
 #include "find.h"
 
 namespace where {
-enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kGroupMembers, kLocationTypeData, kLocationCoords, kBlipForLocation, kLocationNameHash, kLocationDiscovered, kSetLocations, kLocationEntryCount, kLocationUnseen, kHighlightLocation, kViewedLocation, kFilterRecord, kPlaceOfBlip, kPlaceOfBlipAndIndex, kEstateSpots, kEstateFree, kPlaceFlags, kBlipPicture, kMakeText, kIconWithStyle, kListTold, kPlaces };
+enum Place { kScriptName, kBuildList, kFreePlaces, kExitPlaces, kFreeSpots, kNearest, kIsBoat, kIsJetski, kWaterHeight, kEnter, kLeave, kFindText, kIconOf, kPositionOf, kEntries, kPath, kItems, kPrices, kAwards, kPlaceList, kProperties, kUnlocks, kInventories, kVehicleData, kListType, kLoadItems, kVehicleKind, kPlaceType, kPlaceState, kPlaceShown, kPlaceSpecial, kPlaceCategory, kPadMove, kPadBack, kTypes, kRay, kRaySeen, kPeek, kMakeName, kPlaceAt, kOnGround, kPutDown, kEquip, kPin, kUnpin, kPresetBack, kGroupMembers, kLocationTypeData, kLocationCoords, kBlipForLocation, kLocationNameHash, kLocationDiscovered, kSetLocations, kLocationEntryCount, kLocationUnseen, kHighlightLocation, kViewedLocation, kFilterRecord, kPlaceOfBlip, kPlaceOfBlipAndIndex, kEstateSpots, kEstateFree, kPlaceFlags, kBlipPicture, kMakeText, kIconWithStyle, kListTold, kAddedAt, kPlaces };
 constexpr uint32_t kImageSize = 0xB06D000;  // of the game these were made from
 constexpr find::Print kPrints[] = {
     {0x4C, 0x4C, 0xAD306D49FFB58B16ull},
@@ -73,6 +73,7 @@ constexpr find::Print kPrints[] = {
     {0xAE, 0xAE, 0xFAAA3709B95209C3ull},
     {0x51, 0x51, 0xF38A3209E4529E66ull},
     {0x81, 0x81, 0x3790DC4EE2D7541Aull},
+    {0x4C, 0x4C, 0x4533A3B2233DB777ull},
 };
 constexpr find::From kFrom[kPlaces] = {
     {0, 0x0},  // ScriptName
@@ -142,6 +143,7 @@ constexpr find::From kFrom[kPlaces] = {
     {63, 0x0},  // MakeText
     {64, 0x0},  // IconWithStyle
     {65, 0x0},  // ListTold
+    {66, 0x0},  // AddedAt
 };
 constexpr int kPrintCount = sizeof(kPrints) / sizeof(kPrints[0]);
 }  // namespace where

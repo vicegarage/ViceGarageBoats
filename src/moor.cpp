@@ -103,6 +103,7 @@ void frame(uint8_t* base, const calls::Handle& ped, const bool (&owned)[kCount])
 
 void saveLoaded() {
     for (Lying& l : g_lying) l = {};
+    if (g_making) made::letGo(dock::takeAway);
     g_making = 0, g_failed = 0;
 }
 

@@ -12,6 +12,7 @@
 #include "over.h"
 #include "rows.h"
 #include "where.h"
+#include "words.h"
 
 namespace delivery {
 namespace {
@@ -56,10 +57,10 @@ bool hkMessage(uint32_t channel, uint32_t* out) {
 void say() {
     const boats::Refuse why = g_said.exchange(boats::Refuse::no);
     if (why == boats::Refuse::no) return;
-    const char* t = why == boats::Refuse::water ? "Boats are only delivered near open water."
-                  : why == boats::Refuse::view  ? "You can see all the water nearby. Look the other way, then order the boat."
-                  : why == boats::Refuse::berth ? "There is no free berth for the boat you use now."
-                                                : "There is no free space for the car you use now.";
+    const char* t = why == boats::Refuse::water ? EN("Boats are only delivered near open water.")
+                  : why == boats::Refuse::view  ? EN("You can see all the water nearby. Look the other way, then order the boat.")
+                  : why == boats::Refuse::berth ? EN("There is no free berth for the boat you use now.")
+                                                : EN("There is no free space for the car you use now.");
     host::subtitle(t);
     game::logf("the delivery app refuses: %s", t);
 }

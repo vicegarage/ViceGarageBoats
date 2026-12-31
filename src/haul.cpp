@@ -3,16 +3,19 @@
 #include <windows.h>
 
 #include <cmath>
+#include <utility>
 
 #include "crew.h"
 #include "dock.h"
 #include "game.h"
+#include "haul_job.h"
 #include "hooks.h"
 #include "made.h"
 #include "paints.h"
 #include "road_rules.h"
 #include "shops.h"
 #include "wrap.h"
+#include "words.h"
 
 namespace haul {
 namespace {
@@ -42,11 +45,7 @@ ULONGLONG g_looked = 0;                          // when that was
 bool g_asked = false;                            // in this step
 int g_tries = 0;                                 // how often it was brought anew
 Handle g_truck, g_trailer, g_boat, g_girl;
-uint64_t g_model = 0;
-uint32_t g_look = 0;
-const stands::Hitch* g_hitch = nullptr;
-road::Rig g_rig;
-road::Plan g_plan;
+Job g_job;
 bool g_parking = false;
 
 // The trailers left with a player's boat: one goes when its boat is gone or has left it, not before the player's eyes and not from their hook.
@@ -54,7 +53,12 @@ struct Left { Handle trailer, boat; };
 Left g_left[8];
 
 uint64_t trailerModel(int kind) { return shops::kTrailers[kind].model; }
-void to(Step s) { g_step = s, g_since = GetTickCount64(), g_asked = false; }
+crew::Models g_models;
+Result g_result = Result::none;
+void to(Step s) {
+    if (s == Step::none || s == Step::later || s == Step::drive) g_models.letGo();  // all is made, or nothing will be
+    g_step = s, g_since = GetTickCount64(), g_asked = false;
+}
 Point at(const Handle& h) { const Vec p = calls::position(h); return {p.x, p.y, p.z}; }
 bool tied(const Handle& h) { return yes(host::native(0x40A63F48119529C5ull, {h.a, h.b})); }            // IS_ENTITY_ATTACHED
 bool towing(const Handle& v) { return yes(host::native(0xC427798F0A4DD78Dull, {v.a, v.b})); }          // IS_VEHICLE_ATTACHED_TO_TRAILER
@@ -127,11 +131,11 @@ struct Roads : road::World {
     }
     bool seen(const Point& p, float radius) const override { return boats::inView(eye, p.x, p.y, radius); }
 };
-road::Plan look(const Handle& ped) {
+road::Plan look(const Handle& ped, const road::Rig& rig) {
     LARGE_INTEGER a, b, f;
     QueryPerformanceFrequency(&f), QueryPerformanceCounter(&a);
     const Point p = at(ped);
-    const road::Plan plan = road::plan(Roads(p, true), p, g_rig);
+    const road::Plan plan = road::plan(Roads(p, true), p, rig);
     g_for = p, g_looked = GetTickCount64();
     QueryPerformanceCounter(&b);
     static constexpr const char* kWhy[] = {"", "no road", "no room", "no way there"};
@@ -140,7 +144,7 @@ road::Plan look(const Handle& ped) {
     return plan;
 }
 const char* said(road::Why why) {
-    return why == road::Why::noRoad ? "No road near you for the truck." : "No room near you for the truck and trailer.";
+    return why == road::Why::noRoad ? EN("No road near you for the truck.") : EN("No room near you for the truck and trailer.");
 }
 
 // The truck and the trailer, made as this script's own, so that they can be taken away again. True once it is there.
@@ -168,6 +172,7 @@ void letGo() {
 void truckAway() { crew::takeAway(g_girl, crew::kDeletePed), crew::takeAway(g_truck, crew::kDeleteVehicle); }
 void allAway() {  // the boat is in its berth all the while: that is where it is again
     letGo();
+    if (g_asked) made::letGo(dock::takeAway);  // one just being made
     if (calls::exists(g_boat)) dock::takeAway(g_boat);
     if (calls::exists(g_trailer)) {
         Handle t = g_trailer;
@@ -183,20 +188,20 @@ void end(const char* why) {
 void fail(const char* why) {
     game::logf("the delivery by road fails in \"%s\": %s", kStepName[static_cast<int>(g_step)], why);
     allAway(), dock::out(0);
-    host::subtitle("The boat could not be delivered. It is back at its marina.");
+    g_result = Result::back;  // bring.cpp tells the player
     end(why);
 }
 void again(const Handle& ped, const char* why) {
     game::logf("the truck is brought anew: %s", why);
     if (++g_tries > 2) return fail("it did not get through");
     allAway();
-    g_plan = look(ped);
-    if (!g_plan.found) return fail(said(g_plan.why));
-    to(Step::truck);
+    g_job.plan = look(ped, g_job.rig);
+    if (!g_job.plan.found) return fail(said(g_job.plan.why));
+    to(Step::load);
 }
 void drive() {
     g_told = GetTickCount64();
-    const Point& p = g_plan.stop.at;
+    const Point& p = g_job.plan.stop.at;
     host::native(0x9A6288581D5D55D0ull, {g_girl.a, g_girl.b, g_truck.a, g_truck.b, two(p.x, p.y), bits(p.z), bits(kSpeed), 0, kTruck & 0xFFFFFFFF, kStyle, bits(4.f), bits(20.f)});  // TASK_VEHICLE_DRIVE_TO_COORD
 }
 
@@ -204,8 +209,8 @@ void drive() {
 // hangs asleep.
 void tie() {
     const float h = crew::heading(g_trailer);
-    const Point p = at(g_trailer), q = road::go(p, h, g_hitch->ahead);
-    put(g_boat, {q.x, q.y, p.z + g_hitch->up + .05f}, h);
+    const Point p = at(g_trailer), q = road::go(p, h, g_job.hitch->ahead);
+    put(g_boat, {q.x, q.y, p.z + g_job.hitch->up + .05f}, h);
     host::native(0x239E7047ECACEBD3ull, {g_boat.a, g_boat.b, g_trailer.a, g_trailer.b, 0});  // ATTACH_VEHICLE_ON_TO_TRAILER: there in the next frame
     g_told = GetTickCount64();
 }
@@ -229,8 +234,10 @@ void leftOnes(const Handle& ped) {
 
 bool fits(uint64_t model) { return stands::hitchOf(model) != nullptr; }
 bool busy() { return g_step != Step::none && g_step != Step::gone; }
-void cancel() { if (g_step == Step::load) to(Step::none); }
-void forget() { g_truck = g_trailer = g_boat = g_girl = {}, g_step = Step::none, g_tries = 0, wrap::forget(); for (Left& l : g_left) l = {}; }
+bool waiting() { return g_step == Step::later; }
+Result result() { return std::exchange(g_result, Result::none); }
+void cancel() { if (g_step == Step::load || waiting()) to(Step::none); }
+void forget() { g_models.letGo(), g_truck = g_trailer = g_boat = g_girl = {}, g_step = Step::none, g_tries = 0, g_result = Result::none, wrap::forget(); for (Left& l : g_left) l = {}; }
 void stop() {
     if (busy()) allAway();
     else truckAway();
@@ -240,7 +247,7 @@ void stop() {
 }
 
 const char* refusal(const Handle& ped, uint64_t model) {
-    if (!fits(model)) return "Doesn't fit a trailer: only delivered near water.";
+    if (!fits(model)) return EN("Doesn't fit a trailer: only delivered near water.");
     static bool road = false;
     static ULONGLONG when = 0;
     if (const ULONGLONG now = GetTickCount64(); now - when > 1000) {
@@ -253,14 +260,13 @@ const char* refusal(const Handle& ped, uint64_t model) {
     return road ? "" : said(road::Why::noRoad);
 }
 bool order(const Handle& ped, uint64_t model, uint32_t look_) {
-    if (busy()) return false;
+    if (busy() && !waiting()) return false;
     if (g_step == Step::gone) crew::toWorld(g_girl, true), crew::toWorld(g_truck, false), end("another boat was ordered");
-    g_hitch = stands::hitchOf(model);
-    if (!g_hitch) return false;
-    g_rig = road::rigFor(g_hitch->trailer, kStern[g_hitch->trailer]);
-    g_plan = look(ped);
-    if (!g_plan.found) return host::subtitle(said(g_plan.why)), false;
-    g_model = model, g_look = look_, g_tries = 0;
+    if (!stands::hitchOf(model)) return false;
+    road::Why why = road::Why::noRoad;
+    const auto where = [&](const road::Rig& rig) { const road::Plan p = look(ped, rig); return why = p.why, p; };
+    if (!take(g_job, model, look_, kStern, where)) return host::subtitle(said(why)), false;
+    g_tries = 0;
     to(Step::load);
     return true;
 }
@@ -270,14 +276,12 @@ void frame(const Handle& ped) {
     if (g_step == Step::none) return;
     const ULONGLONG now = GetTickCount64(), t = now - g_since;
     const Point me = at(ped);
-    const float h = g_plan.start.heading;
+    const float h = g_job.plan.start.heading;
     if (g_step > Step::truck && g_step < Step::drive && !calls::exists(g_truck)) return fail("the truck is gone");
     if (g_step > Step::trailer && g_step < Step::drive && !calls::exists(g_trailer)) return fail("the trailer is gone");
     switch (g_step) {
     case Step::load: {
-        bool all = true;
-        for (const uint64_t m : {kTruck, trailerModel(g_hitch->trailer), crew::kGirl, g_model}) all &= crew::loaded(m);
-        if (all) return to(Step::truck);
+        if (g_models.ready({kTruck, trailerModel(g_job.hitch->trailer), crew::kGirl, g_job.model})) return to(Step::truck);
         if (t > 15000) fail("the models did not load");
         return;
     }
@@ -285,12 +289,12 @@ void frame(const Handle& ped) {
         const Handle in = calls::vehicleOf(ped);
         if (calls::speed(in ? in : ped) > 8) g_since = now;
         if (t < 2000 || now - g_looked < 3000) return;
-        if (g_plan = look(ped); g_plan.found) return g_tries = 0, to(Step::load);
-        if (t > 60000) fail(said(g_plan.why));
+        if (g_job.plan = look(ped, g_job.rig); g_job.plan.found) return g_tries = 0, to(Step::load);
+        if (t > 60000) fail(said(g_job.plan.why));
         return;
     }
     case Step::truck:
-        if (make(g_truck, kTruck, {g_plan.start.at.x, g_plan.start.at.y, g_plan.start.at.z + 1}, h)) {
+        if (make(g_truck, kTruck, {g_job.plan.start.at.x, g_job.plan.start.at.y, g_job.plan.start.at.z + 1}, h)) {
             host::native(0xF8D9720AB9633C40ull, {g_truck.a, g_truck.b, kHitchItem});  // _ADD_MOD_ITEM_TO_VEHICLE
             for (const uint32_t p : kPaints) host::native(0xF8D9720AB9633C40ull, {g_truck.a, g_truck.b, p});
             host::native(0x116EA2F58A73CB9Full, {g_truck.a, g_truck.b, 0});  // SET_VEHICLE_DIRT_LEVEL
@@ -300,8 +304,8 @@ void frame(const Handle& ped) {
         if (t > 8000) fail("the truck was not made");
         return;
     case Step::trailer: {
-        const Point p = road::go(g_plan.start.at, h, -road::kHook - stands::kTrailerY[g_hitch->trailer].high);
-        if (make(g_trailer, trailerModel(g_hitch->trailer), {p.x, p.y, p.z + stands::kWheels + .2f}, h)) return to(Step::hook);
+        const Point p = road::go(g_job.plan.start.at, h, -road::kHook - stands::kTrailerY[g_job.hitch->trailer].high);
+        if (make(g_trailer, trailerModel(g_job.hitch->trailer), {p.x, p.y, p.z + stands::kWheels + .2f}, h)) return to(Step::hook);
         if (t > 8000) fail("the trailer was not made");
         return;
     }
@@ -321,8 +325,8 @@ void frame(const Handle& ped) {
         if (!g_boat) {
             if (!g_asked) {
                 if (made::busy()) return;
-                const Point p = at(g_trailer), q = road::go(p, crew::heading(g_trailer), g_hitch->ahead);
-                g_asked = made::start(g_look, {q.x, q.y, p.z + g_hitch->up + .12f}, crew::heading(g_trailer));
+                const Point p = at(g_trailer), q = road::go(p, crew::heading(g_trailer), g_job.hitch->ahead);
+                g_asked = made::start(g_job.look, {q.x, q.y, p.z + g_job.hitch->up + .12f}, crew::heading(g_trailer));
                 if (!g_asked && t > 3000) fail("the boat could not be made");
                 return;
             }
@@ -331,7 +335,7 @@ void frame(const Handle& ped) {
             if (r < 0) return fail("the boat was not made");
             if (!r) return;
             g_boat = v, g_since = now;
-            if (!hooks::isOwn(v.a, v.b)) hooks::own(v.a, v.b, g_look);
+            if (!hooks::isOwn(v.a, v.b)) hooks::own(v.a, v.b, g_job.look);
             host::native(0x1BB2A2C634077DA9ull, {v.a, v.b, 0});  // SET_VEHICLE_CAN_BE_USED_BY_FLEEING_PEDS
             selfTying(g_trailer, true), selfTying(g_boat, true);
             tie();
@@ -340,7 +344,7 @@ void frame(const Handle& ped) {
         if (!calls::exists(g_boat)) return fail("the boat is gone");
         if (tied(g_boat)) {
             const Point p = at(g_boat), q = at(g_trailer);
-            game::logf("%08X is on its trailer after %llu ms, %.2f m from the trailer's middle", g_look, t, road::apart(p, q));
+            game::logf("%08X is on its trailer after %llu ms, %.2f m from the trailer's middle", g_job.look, t, road::apart(p, q));
             dock::pulseIcon();
             return to(Step::girl);
         }
@@ -377,12 +381,13 @@ void frame(const Handle& ped) {
         switch (road::next(seen)) {
         case road::Do::takeBack:
             if (anySeen()) break;
-            allAway(), dock::out(0);
+            allAway(), dock::out(0), g_result = Result::back;
             return end(seen.boat ? "the player is far away: all of it is taken back" : "the boat is gone");
         case road::Do::giveUpHere:
             game::logf("%s", !seen.driver ? "nobody drives the truck any more" : "the truck does not run any more");
             letGo(), remember();
             crew::toWorld(g_girl, true), crew::toWorld(g_truck, false);
+            g_result = Result::brought;
             return end("the boat is left where it stands");
         case road::Do::again:
             return game::logf("stuck at %.1f, %.1f, %.0f m from the player", p.x, p.y, seen.away), again(ped, "it is stuck");
@@ -390,10 +395,10 @@ void frame(const Handle& ped) {
             if (now - g_looked < 3000) break;
             g_looked = now;
             road::Place stop;
-            if (!road::stopNear(Roads(me, true), me, p, g_rig, stop)) break;  // she keeps to the place she has, and it is looked for again
+            if (!road::stopNear(Roads(me, true), me, p, g_job.rig, stop)) break;  // she keeps to the place she has, and it is looked for again
             g_for = me;
-            if (!waiting && road::apart(stop.at, g_plan.stop.at) < 15) break;
-            g_plan.stop = stop, g_moved = g_onward = now, g_mark = p;
+            if (!waiting && road::apart(stop.at, g_job.plan.stop.at) < 15) break;
+            g_job.plan.stop = stop, g_moved = g_onward = now, g_mark = p;
             game::logf("the player has gone on: it stops at %.1f, %.1f now, %.0f m from them", stop.at.x, stop.at.y, road::apart(stop.at, me));
             to(Step::drive);
             return drive();
@@ -408,15 +413,15 @@ void frame(const Handle& ped) {
             if (road::apart(at(g_girl), me) < kHello) crew::hello(g_girl, ped);
             return to(Step::off);
         case road::Do::stopHere:
-            game::logf("the truck gets no further: it waits %.0f m from the player, %.0f m from where it should stop", seen.away, road::apart(p, g_plan.stop.at));
+            game::logf("the truck gets no further: it waits %.0f m from the player, %.0f m from where it should stop", seen.away, road::apart(p, g_job.plan.stop.at));
             host::native(0x61CD95DFD9F4170Full, {g_truck.a, g_truck.b, bits(4.f), 2, 0, 0});  // BRING_VEHICLE_TO_HALT
             return to(Step::wait);
         case road::Do::goOn: break;
         }
         if (waiting) return;
-        const float left = road::apart(p, g_plan.stop.at);
+        const float left = road::apart(p, g_job.plan.stop.at);
         if (left < 4.5f || (left < 25 && now - g_moved > 2000)) {
-            game::logf("the truck stops %.0f m from the player after %llu s, %.1f m from where it should, turned %.2f from the road", seen.away, t / 1000, left, road::turned(crew::heading(g_truck) - g_plan.stop.heading));
+            game::logf("the truck stops %.0f m from the player after %llu s, %.1f m from where it should, turned %.2f from the road", seen.away, t / 1000, left, road::turned(crew::heading(g_truck) - g_job.plan.stop.heading));
             host::native(0x61CD95DFD9F4170Full, {g_truck.a, g_truck.b, bits(4.f), 2, 0, 0});  // BRING_VEHICLE_TO_HALT
             return to(Step::wait);
         }
@@ -438,6 +443,7 @@ void frame(const Handle& ped) {
         }
         host::native(0x62CC82FFB7FEBD6Aull, {g_girl.a, g_girl.b, g_truck.a, g_truck.b, bits(kSpeed), kStyle, 0});  // TASK_VEHICLE_DRIVE_WANDER
         game::logf("the trailer is off the hook, she drives away, %.1f s after the drop began", t / 1000.f);
+        g_result = Result::brought;
         return to(Step::gone);
     case Step::gone: {
         if (!calls::exists(g_truck) || !calls::exists(g_girl)) return crew::toWorld(g_girl, true), crew::toWorld(g_truck, false), end("the truck is gone");

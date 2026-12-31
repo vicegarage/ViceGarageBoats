@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "boats.h"
+#include "carried.h"
 #include "counted.h"
 #include "delivery.h"
 #include "dock.h"
@@ -20,6 +21,7 @@
 #include "listing.h"
 #include "lost_boats.h"
 #include "marinas.h"
+#include "made.h"
 #include "menu.h"
 #include "names.h"
 #include "owned.h"
@@ -35,6 +37,7 @@
 #include "vise.h"
 #include "tables.h"
 #include "where.h"
+#include "words.h"
 
 namespace marina {
 namespace {
@@ -255,7 +258,7 @@ void script() {
         family::keep();
         if (told || !g_off || !calls::exists(calls::player())) continue;
         told = true;
-        host::notify("The marinas are off. Boats moored there are lost if the game saves now. Close the game without saving; vise.log says why.");
+        host::notify(TR("The marinas are off. Boats moored there are lost if the game saves now. Close the game without saving; vise.log says why."));
     }
     if (!tables::placesIn()) tables::addPlaces();  // a hot reload in the middle of the game
     sale::HomeGate gate;
@@ -267,21 +270,21 @@ void script() {
     ULONGLONG look = 0, showAgain = 0;
     int shown = 0;
     for (;; host::wait(0)) {
-        family::keep(), delivery::say();
+        family::keep(), delivery::say(), made::busy();  // busy: finishes what nobody waits for any more
         const ULONGLONG now = GetTickCount64();
-        if (static ULONGLONG nextUp = 0; now >= nextUp) nextUp = now + 500, upgrades::keep();  // the boat driven gets its upgrades
+        if (static ULONGLONG nextUp = 0; now >= nextUp) nextUp = now + 500, upgrades::keep(), names::speak();  // the boat driven gets its upgrades
         upgrades::share();
         if (loads != hooks::loads()) {
             loads = hooks::loads(), had = -1, look = 0;
             for (bool& o : owned) o = false;
             for (bool& f : noFlag) f = false;
-            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), sky::saveLoaded(), blips::saveLoaded(), icons::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded(), lost_boats::saveLoaded();
+            menu::forget(), gate.saveLoaded(), at.saveLoaded(), dock::saveLoaded(), sky::saveLoaded(), blips::saveLoaded(), icons::saveLoaded(), shop::saveLoaded(), hoes::saveLoaded(), fuel::saveLoaded(), moor::saveLoaded(), signs::saveLoaded(), lost_boats::saveLoaded(), carried::saveLoaded();
         }
         const calls::Handle ped = calls::player();
         tables::keepPlaces();
         const bool playing = calls::exists(ped) && tables::placesIn();
         if (playing) at.letGo(ped), dock::left(), blips::frame(), dock::keepIcon(), sky::frame(ped), hooks::eye(calls::eye()), hoes::frame(g_base, ped);
-        if (playing && gate.settled()) shop::frame(g_base, ped, owned), moor::frame(g_base, ped, owned);  // not before it is certain what the player owns
+        if (playing && gate.settled()) shop::frame(g_base, ped, owned), moor::frame(g_base, ped, owned), carried::frame(ped);  // not before it is certain what the player owns
         if (playing && gate.settled()) icons::keepShops();
         if (now < look) continue;
         look = now + 250;
@@ -289,6 +292,7 @@ void script() {
             dock::giveOwner(ped);
             const calls::Vec p = calls::position(ped);
             hooks::tell({calls::inventoryOf(ped), p.x, p.y, p.z, dock::room(g_base, owned, sizes::Size::small).free > 0});
+            hooks::tidy([](uint64_t a, uint64_t b) { return calls::exists({a, b}); });
             if (p.x != 0 || p.y != 0) signs::frame(p.x, p.y), at.look(ped, p, owned::whoOf(calls::inventoryOf(ped)), owned);
         }
         const int home = gate.ask(now, playing, playing ? homeOwned() : 0);
@@ -307,11 +311,24 @@ void script() {
         }
         countBoats();
         if (sure) upgrades::adopt(), lost_boats::frame(g_base, ped, owned, home, owns);
-        if (sure) dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::knowAgain(ped), dock::oneOfEach(ped), dock::sendBack(ped, owned, shop::boat()), dock::keepFree(ped, owned);
+        if (sure) dock::late(g_base), dock::keepCar(g_base, calls::inventoryOf(ped), owned), dock::berthLeftOver(g_base, calls::inventoryOf(ped), owned), dock::knowAgain(ped), dock::oneOfEach(ped), dock::sendBack(ped, owned, shop::boat()), dock::keepFree(ped, owned);
         fuel::look(g_base, ped, calls::position(ped), !!shop::boat());
+        // Lost: a save made without the mod drops them. The game keeps the note of one that was given, one that was bought is in the save's own list.
+        // They can't be sold, so noted and not there = lost.
+        unsigned lost = 0;
+        if (sure && has < kCount) {
+            uint32_t awards[kCount];
+            bool noted[kCount];
+            for (int g = 0; g < kCount; g++) awards[g] = kAll[g].award;
+            lost = lost_boats::lostPlaces();
+            if (::owned::received(g_base, awards, kCount, noted))
+                for (int g = 0; g < kCount; g++) lost |= unsigned(noted[g]) << g;
+            for (int g = 0; g < kCount; g++)
+                if (owned[g]) lost &= ~(1u << g);
+        }
         for (int g = 0; g < kCount; g++)
-            if (sure && menu::wanted(g)) {  // for free, by the ini; sure: what is owned in this save is known
-                if (!owned[g]) game::logf("%s given: %s", kAll[g].name, gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");
+            if (sure && !menu::isDone(g) && (menu::wanted(g) || lost >> g & 1)) {  // for free, by the ini; sure: what is owned in this save is known
+                if (!owned[g]) game::logf("%s %s: %s", kAll[g].name, lost >> g & 1 ? "was lost, given back" : "given", gifts::give(kAll[g].award, [&] { return owns(g); }) ? "yes" : "NO");
                 menu::done(g);
             }
         if (sure && has != had) had = has, game::logf("%d of %d marinas owned, home %d reached", has, kCount, home);

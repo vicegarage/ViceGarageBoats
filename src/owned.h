@@ -26,6 +26,8 @@ struct List {
 // False when the inventories are not there, as while a save loads.
 // Whether any registered vehicle has that number, wherever the game keeps it (pool: where its records are). True too when that can't be read: then nothing may be made.
 bool exists(uint8_t* pool, uint32_t number);
+// Which of these awards the save notes as received, by either character. The note stays when what the award gave is gone. false: not readable.
+bool received(uint8_t* base, const uint32_t* awards, int n, bool* had);
 bool read(uint8_t* gameBase, List& out);
 
 // The item that holds a garage's or marina's slots, for the player's own property. Its id: where a vehicle is moved to.

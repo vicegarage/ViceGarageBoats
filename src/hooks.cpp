@@ -9,6 +9,7 @@
 #include "boats.h"
 #include "delivery.h"
 #include "game.h"
+#include "made_ring.h"
 #include "marinas.h"
 #include "over.h"
 #include "owned.h"
@@ -160,6 +161,19 @@ void keep() {
 void own(uint64_t a, uint64_t b, uint32_t look) {
     AcquireSRWLockExclusive(&g_lock);
     g_madeBoats[g_nextMade++ % 64] = {a, b, look};
+    ReleaseSRWLockExclusive(&g_lock);
+    keep();
+}
+void tidy(bool (*exists)(uint64_t a, uint64_t b)) {  // on the script's thread, the only one that writes the list
+    if (g_nextMade < made_ring::kTidyAt) return;
+    Made m[64];
+    AcquireSRWLockShared(&g_lock);
+    memcpy(m, g_madeBoats, sizeof(m));
+    uint32_t next = g_nextMade;
+    ReleaseSRWLockShared(&g_lock);
+    made_ring::tidy(m, next, exists);
+    AcquireSRWLockExclusive(&g_lock);
+    memcpy(g_madeBoats, m, sizeof(m)), g_nextMade = next;
     ReleaseSRWLockExclusive(&g_lock);
     keep();
 }

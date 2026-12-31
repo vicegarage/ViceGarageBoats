@@ -19,7 +19,7 @@ uint32_t gameBuild();  // the time stamp in the game image's header
 
 void log(const char* line);
 // The game's own hint box, or its subtitle line where VISE has no hint box. Script fiber only.
-void subtitle(const char* text);  // one line at the bottom of the screen, without stopping the player
+void subtitle(const char* text);  // one line at the bottom of the screen, without stopping the player; a text marked EN is translated here
 void notify(const char* text);
 
 // Script fiber only. What comes back is one value; a handle is two, and second gets its other half.

@@ -12,12 +12,107 @@ if not hasKit then
     return
 end
 local Draw, Input = UI.draw, UI.input
+-- letters >>
+-- Letters the kit's font lacks (Chinese, Cyrillic) are in ONE picture for all scripts, made by VISE. One more letter: a new picture, and the
+-- old one is gone at once; text drawn with it that is still on its way to the screen stops the game then. So no script of ours asks while any of
+-- them draws such text: it tells the others, all leave those texts out for some frames, then it asks, and they are back with the new picture.
+-- Also the kit's own text() and measure() ask for a letter they don't know: ours stand in front of them. Nothing of this happens in a
+-- language without such letters. These lines are the same in every script of the ViceGarage family (tools/letters.luau, letters.py).
+local Letters: any = { need = function(_t: any) end, tick = function(_dt: number, _framed: boolean) end }
+if UI and UI.need_text and UI.text_ready then
+    local HUSH, MOST = 5, 900  -- frames: without such text before a letter is asked for; for a picture that never comes
+    local kit, bus, me = Draw, vise.events, tostring({})
+    local given: { [string]: boolean } = {}  -- there, or asked for once: a letter Windows has no font for is not waited for again
+    local known = 0
+    local wanted: { string } = {}
+    local busy: { [string]: number } = {}    -- the other scripts that are at it -> frames until we stop believing it
+    local stage, left, stale = "", 0, 0
 
-Input.bind("accept", { "SHIFT", "RETURN" }, nil, "Shift")
-Input.bind("back", { "R", "BACK" }, nil, "R")
-Input.bind("tab_left", { "TAB" }, nil, "Tab")
-Input.bind("tab_right", { "Q" }, nil, "Q")
-Input.bind("extra", { "C" }, nil, "C")
+    local function high(s: any): boolean return type(s) == "string" and string.find(s, "[\196-\255]") ~= nil end
+    local function tell(on: boolean) bus.emit("vicegarage.letters", { who = me, busy = on }) end
+    local function collect(v: any)
+        if type(v) == "table" then
+            for _, x in pairs(v) do collect(x) end
+        elseif high(v) and not given[v] and not UI.text_ready(v) then
+            given[v] = true
+            table.insert(wanted, v)
+        end
+    end
+    -- Every text in it that may be drawn: before it is.
+    function Letters.need(t: any)
+        collect(t)
+        if #wanted > 0 and stage == "" then
+            stage, left = "hush", HUSH
+            tell(true)
+        end
+    end
+    -- Every frame. framed: the script runs the kit's frame itself in this one.
+    function Letters.tick(dt: number, framed: boolean)
+        for who, n in pairs(busy) do busy[who] = if n > 1 then n - 1 else nil end
+        stale = if UI.text_ready() then 0 else stale + 1
+        if stage == "" then return end
+        left -= 1
+        if stage == "hush" and left <= 0 then
+            pcall(UI.need_text, table.concat(wanted))
+            table.clear(wanted)
+            stage, left = "make", MOST
+        elseif stage == "make" and (left <= 0 or UI.text_ready()) then
+            if #wanted > 0 then
+                stage, left = "hush", 1  -- more came meanwhile: the others are still quiet
+            else
+                stage = ""
+                tell(false)
+            end
+        end
+        if not framed then  -- the kit looks for its new picture at the start of a frame
+            kit.begin_frame(dt)
+            kit.end_frame()
+        end
+    end
+    local function hidden(s: any): boolean
+        if not high(s) then return false end
+        if not given[s] then
+            if UI.text_ready(s) then
+                known += 1
+                if known > 3000 then table.clear(given) known = 0 end
+                given[s] = true
+            else
+                Letters.need({ s })
+            end
+        end
+        return stage ~= "" or next(busy) ~= nil or (stale > 0 and stale < MOST)
+    end
+    bus.on("vicegarage.letters", function(p: any)
+        if type(p) ~= "table" or type(p.who) ~= "string" or p.who == me then return end
+        busy[p.who] = if p.busy == true then MOST + 60 else nil
+    end)
+    Draw = setmetatable({
+        text = function(s: string, x: number, y: number, o: any): (number, number)
+            if hidden(s) then
+                local size = o and o.size or 16
+                return size * #s / 3, size
+            end
+            return kit.text(s, x, y, o)
+        end,
+        measure = function(s: string, size: number, ...): any
+            if hidden(s) then return size * #s / 3 end
+            return kit.measure(s, size, ...)
+        end,
+    }, { __index = kit }) :: any
+end
+-- letters <<
+
+-- The menu's own texts in the game's language: the plugin sends those it has.
+local ours: any = {}
+local function T(s: string): string return ours[s] or s end
+
+-- Enter, Backspace and the arrows of our own. Every other key is the player's: it comes through the game's controls (listen), whatever it was
+-- rebound to. The names are those of the launchers' keys, until the first press shows another.
+Input.bind("accept", { "RETURN" }, nil, "Shift")
+Input.bind("back", { "BACK" }, nil, "R")
+Input.bind("tab_left", {}, nil, "Tab")
+Input.bind("tab_right", {}, nil, "Q")
+Input.bind("extra", {}, nil, "C")
 
 -- Measured in a picture 1280 x 720; the kit's screen is 1080 high.
 local function u(n: number): number return n * 1.5 end
@@ -107,6 +202,7 @@ local function tabs()
     local x, y, h, thin = math.floor(u(54)), math.floor(u(51.5)), math.floor(u(22.6)), 1.4
     local names = TABS
     for i, name in ipairs(names) do
+        name = T(name)
         local size = Draw.cap_size(u(12.5), "condensed")
         local w = math.floor(Draw.measure(name, size, "condensed") + u(20))
         local on = i == tab
@@ -183,7 +279,7 @@ local function list(rows: any)
     local sel = at[tab]
     local n = #rows
     if n == 0 then
-        words(if tab == PAGE then "Nothing here for this boat." elseif tab == 5 then "You have no registered boats." elseif tab == 3 then "This boat comes one way only." else "", u(33), 120, 12.1, "plain", OFF)
+        words(if tab == PAGE then T("Nothing here for this boat.") elseif tab == 5 then T("You have no registered boats.") elseif tab == 3 then T("This boat comes one way only.") else "", u(33), 120, 12.1, "plain", OFF)
         return
     end
     if sel < first[tab] then first[tab] = sel elseif sel > first[tab] + SHOWN - 1 then first[tab] = sel - SHOWN + 1 end
@@ -307,7 +403,7 @@ local function card()
         end
         y += n * 40.8 + 9
         Draw.rect(left, u(y), wide, u(31), PANEL)
-        words("RATING", right(988), y + 9.5, 11.5, "condensed", WHITE)
+        words(T("RATING"), right(988), y + 9.5, 11.5, "condensed", WHITE)
         local rating = tonumber(state.rating) or 0
         if would then rating = (would[1] + (would[2] or would[1])) / 2 end
         words(tostring(math.floor(rating)), right(1247), y + 9.5, 11.5, "condensed", WHITE, "right")
@@ -435,7 +531,7 @@ local function swatches(rows: any)
         local c = if rgb then { (rgb // 65536) % 256, (rgb // 256) % 256, rgb % 256, 1 } else { 120, 120, 128, 1 }
         if i == sel then Draw.rect(x - u(2), u(539), u(80), u(80), WHITE) else Draw.rect(x - u(1), u(540), u(78), u(78), { 249, 249, 249, 0.35 }) end
         Draw.rect(x, u(541), u(76), u(76), c)
-        if rgb then finish(if types > 0 then tostring(state.type) else "Gloss", x, u(541), u(76), c) else words("NONE", x + u(38), 575, 10, "condensed", WHITE, "center") end
+        if rgb then finish(if types > 0 then tostring(state.finish or state.type) else "Gloss", x, u(541), u(76), c) else words(T("NONE"), x + u(38), 575, 10, "condensed", WHITE, "center") end
         if i == sel and types > 1 then  -- up and down change the paint type
             local p = if MORE then Draw.picture(MORE) else nil
             if p then Draw.image(p, x + u(5), u(592), u(20), u(20), WHITE, { 512 / 1024, 342 / 512, 672 / 1024, 502 / 512 }) end
@@ -482,7 +578,7 @@ local function corner(r: any)
     local x = right(1238)
     key("back", right(1234), 681.5, false, true)
     x = right(1226)
-    x -= words(if tab == PAGE then "BACK" else "EXIT", x, 685.5, 12.5, "condensed", WHITE, "right")
+    x -= words(if tab == PAGE then T("BACK") else T("EXIT"), x, 685.5, 12.5, "condensed", WHITE, "right")
     local act = r and tostring(r.act or "") or ""
     if act ~= "" then
         key("accept", x - u(29), 681.5, r.off)
@@ -490,12 +586,79 @@ local function corner(r: any)
     end
     if tab == PAGE and state.swatch and (tonumber(state.types) or 0) > 1 then  -- the paint type, as the car mod shops show it
         key("up", x - u(29), 681.5)
-        words(string.format("PAINT TYPE (%d/%d)", (tonumber(state.typeAt) or 0) + 1, tonumber(state.types) or 1), x - u(37.5), 685.5, 12.5, "condensed", WHITE, "right")
+        words(string.format("%s (%d/%d)", T("PAINT TYPE"), (tonumber(state.typeAt) or 0) + 1, tonumber(state.types) or 1), x - u(37.5), 685.5, 12.5, "condensed", WHITE, "right")
     end
 end
 
+-- Not every press reaches the kit through VISE: a PlayStation pad without SDL, and the keys of a mod that has them rebound (JF PC Native
+-- Controls), reach the game alone. The game says "not pressed" of a control that is off. So each is on for the moment it is asked about,
+-- here and not by the kit, which keeps its first answer of a frame, and off again before the game could act on it. Also while the
+-- press that closed the menu lasts.
+local READ = {
+    up = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71 }, down = { 0x4403F97F, 0xB1DA5574, 0x05CA7C52 },
+    left = { 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4 }, right = { 0x65F9EC5B, 0x82A9B758, 0xDEB34313 },
+    accept = { 0x43DBF61F, 0x37933367, 0xC7B5340A }, back = { 0x308588E6, 0x22A3B800, 0x156F7119 },
+    extra = { 0xD596CFB0, 0x771D6E13, 0x7C0162C0 },
+    tab_left = { 0xCBD5B26E, 0xE624C062, 0xE885EF16 }, tab_right = { 0x110AD1D2, 0x91E9231C, 0x17BEC168 },
+}
+local down: { [string]: boolean } = {}
+local answers: { [string]: () -> boolean } = {}
+for a in pairs(READ) do answers[a] = function(): boolean return down[a] == true end end
+-- The key that made the game hear something, for the names on the menu's key caps: { VISE's name, ours }.
+local TYPED = {
+    { "SPACE", "Space" }, { "SHIFT", "Shift" }, { "RETURN", "Enter" }, { "BACK", "Bksp" }, { "TAB", "Tab" },
+    { "Q", "Q" }, { "E", "E" }, { "R", "R" }, { "F", "F" }, { "C", "C" },
+}
+local typing = false
+local function typed(action: string)
+    typing = false
+    local keys = (vise :: any).input
+    if type(keys) ~= "table" then return end
+    for _, k in ipairs(TYPED) do
+        local ok, is = pcall(keys.is_down, k[1])
+        if ok and is == true then
+            typing = true
+            Input.bind(action, nil, nil, k[2])
+            return
+        end
+    end
+end
+-- The game has these controls on only while something of its own asks for them (seen in an aircraft: Down heard 0 of 22 times). So we ask for the
+-- group its own car mod shops ask for, once when the menu opens, and give it back.
+local group: number? = nil
+local function ask()
+    if type((vise :: any).native) ~= "table" then return end
+    local ok, r = pcall((vise :: any).native.call, "0xFCF521ABE199E7EF", "u32,i32,u32->i32", 0x7685CCAB, 2, 0)  -- _ADD_CONTROL_REQUEST; vise-validate: ignore
+    if ok and type(r) == "number" and r ~= 0 then group = r end
+end
+local function giveBack()
+    if group then pcall((vise :: any).native.call, "0xB02B860C01D73770", "u32->b", group) end  -- _DEACTIVATE_CONTROL_REQUEST; vise-validate: ignore
+    group = nil
+end
+local function listen()
+    local natives = (vise :: any).native
+    if type(natives) ~= "table" or not Input.use_game_controls then return end
+    for a, list in pairs(READ) do
+        local was = down[a]
+        down[a] = false
+        for _, h in ipairs(list) do
+            pcall(natives.call, "0xA29B3EAACAEDDFDA", "i32,u32,b->", 0, h, true)  -- ENABLE_CONTROL_ACTION; vise-validate: ignore
+            local ok, r = pcall(natives.call, "0x6A8DA5B50C5DE432", "i32,u32->b", 0, h)  -- IS_CONTROL_PRESSED; vise-validate: ignore
+            if ok and r == true then down[a] = true end
+        end
+        if down[a] and not was then typed(a) end
+    end
+    Input.use_game_controls(answers)  -- each time: the kit puts its own in when it starts
+end
+local deaf = false  -- the game's controls are ours: the menu is open, or the press that closed it lasts
+
 local screen = {}
 function screen.update(_self: any, _dt: number): boolean
+    if typing and next(down) ~= nil and Input.set_device then  -- a key the kit took for a pad's button: the caps stay keys
+        for _, is in pairs(down) do
+            if is then Input.set_device("keyboard") end
+        end
+    end
     if not state then return false end
     local rows = rowsNow()
     local n = #rows
@@ -543,8 +706,9 @@ function screen.draw(_self: any, _top: boolean)
     Draw.rect(0, 0, u(120), Draw.height(), alpha(NIGHT, 0.96))
     Draw.shape("fade_right", u(120), 0, u(330), Draw.height(), alpha(NIGHT, 0.96))
     if tab == PAGE then  -- as the game's own: where it is, small, over the page's name
-        words((TABS[from] or "") .. " /" .. (if tostring(state.under or "") ~= "" then " " .. string.upper(tostring(state.under)) .. " /" else ""), u(22), 22.5, 12.5, "condensed", OFF)
-        words(string.upper(tostring(state.page)), u(22), 38, 17, "condensed", WHITE)
+        local tall = if string.find(T(TABS[from] or "") .. T(tostring(state.page)), "[\227-\237]") then 3 else 0  -- Chinese, Japanese and Korean signs fill their whole line
+        words(T(TABS[from] or "") .. " /" .. (if tostring(state.under or "") ~= "" then " " .. string.upper(tostring(state.under)) .. " /" else ""), u(22), 22.5 - tall, 12.5, "condensed", OFF)
+        words(string.upper(tostring(state.page)), u(22), 38 + tall, 17, "condensed", WHITE)
     else
         words(string.upper(tostring(state.title)), u(22), 22.5, 17, "condensed", WHITE)
         tabs()
@@ -561,11 +725,11 @@ function screen.draw(_self: any, _top: boolean)
         local mid = right(1280) / 2
         Draw.rect(mid - u(190), u(290), u(380), u(130), alpha(NIGHT, 0.98))
         words(tostring(state.ask), mid, 315, 17, "condensed", WHITE, "center")
-        words("This can't be undone.", mid, 347, 12.1, "plain", { 249, 249, 249, 0.92 }, "center")
+        words(T("This can't be undone."), mid, 347, 12.1, "plain", { 249, 249, 249, 0.92 }, "center")
         key("accept", mid - u(75), 382)
-        words("YES", mid - u(48), 386, 12.5, "condensed", WHITE)
+        words(T("YES"), mid - u(48), 386, 12.5, "condensed", WHITE)
         key("back", mid + u(25), 382, false, true)
-        words("NO", mid + u(56), 386, 12.5, "condensed", WHITE)
+        words(T("NO"), mid + u(56), 386, 12.5, "condensed", WHITE)
         return
     end
     corner(r)
@@ -598,7 +762,8 @@ ev.on("vicegarage.boatshop.state", function(p: any)
         end
     end
     state = p
-    local now = tostring(p.page or "")
+    Letters.need(p)
+    local now = tostring(p.key or p.page or "")
     if now ~= shownPage then  -- a page opened (from the top) or closed (back to Services)
         if shownPage ~= "" then wasAt[shownPage] = at[PAGE] end
         shownPage, hovered = now, ""
@@ -614,8 +779,18 @@ ev.on("vicegarage.boatshop.state", function(p: any)
         tab, from, at, first, page = (if now ~= "" then PAGE else 1), 1, { 1, 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1, 1 }, 1
         leafed = nil
         menu = screen
+        if not group then ask() end
+        listen()  -- so that the kit knows the press that opened the menu
         UI.focus(menu)
     end
+end)
+ev.on("vicegarage.boatshop.words", function(p: any)
+    if type(p) ~= "table" or type(p.words) ~= "table" then return end
+    ours = p.words
+    Letters.need(ours)
+end)
+ev.on("vicegarage.boatshop.letters", function(p: any)  -- the boats' and makers' names, before the menu opens (shop.cpp)
+    if type(p) == "table" then Letters.need(p.text) end
 end)
 ev.on("vicegarage.boatshop.ask", function() send("here") end)
 
@@ -625,13 +800,18 @@ vise.on_tick(function(dt: number)
         menu, state = nil, nil
         send("exit")
     end
-    if menu then
+    if menu or deaf then listen() end
+    Letters.tick(dt, true)
+    UI.tick(dt)
+    if menu or deaf then
         local call = require("ui_kit_draw").native_call
         if not pcall(call, "PAD::DISABLE_ALL_CONTROL_ACTIONS", "i32->", 0) then
             for _, h in ipairs(GAME_KEYS) do pcall(call, "PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, h, false) end
         end
+        deaf = menu ~= nil or down.accept == true or down.back == true
+        if not deaf then table.clear(down) end
     end
-    UI.tick(dt)
+    if group and not menu and not deaf then giveBack() end  -- however it was closed: left on, the phone and the car would keep the menu's controls
 end)
-vise.on_unload(function(_why: string) close() end)
+vise.on_unload(function(_why: string) close() giveBack() end)
 send("here")

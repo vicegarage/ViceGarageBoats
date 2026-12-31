@@ -13,6 +13,7 @@
 #include "sale.h"
 #include "settings.h"
 #include "where.h"
+#include "words.h"
 
 namespace menu {
 namespace {
@@ -36,13 +37,13 @@ int top(family::Row* out) {
     ReleaseSRWLockShared(&g_lock);
     for (int i = 0; i < t.count; i++) {
         family::Row& r = out[i] = {sizeof(family::Row), 0};
-        snprintf(r.label, sizeof(r.label), "%s", i ? "Forget them" : t.label.c_str());
-        snprintf(r.note, sizeof(r.note), "%s", i ? "For boats and marinas you don't want back." : t.note.c_str());
+        words::fill(r.label, "{text}", {{"text", i ? TR("Forget them") : t.label.c_str()}});
+        words::fill(r.note, "{text}", {{"text", i ? TR("For boats and marinas you don't want back.") : t.note.c_str()}});
         const std::string& ask = i ? t.forget : t.ask;
         if (ask.empty()) continue;
         r.does = family::kCanSelect;
-        snprintf(r.select, sizeof(r.select), "%s", i ? "forget them" : "bring them back");
-        snprintf(r.ask, sizeof(r.ask), "%s", ask.c_str());
+        words::fill(r.select, i ? TR("forget them") : TR("bring them back"));
+        words::fill(r.ask, "{text}", {{"text", ask.c_str()}});
     }
     return t.count;
 }
@@ -54,26 +55,26 @@ int32_t rows(family::Row* out, int32_t room) {
     out += above;
     const settings::Settings s = settings::now();
     family::Row& f = out[kFee] = {sizeof(family::Row), family::kCanChange};
-    snprintf(f.label, sizeof(f.label), "Registering a boat");
-    s.registering ? snprintf(f.value, sizeof(f.value), "%u%%", s.registering) : snprintf(f.value, sizeof(f.value), "Free");
-    snprintf(f.options, sizeof(f.options), "Free|25%%|50%%|75%%|100%%|125%%|150%%|175%%|200%%|225%%|250%%|275%%|300%%|325%%|350%%|375%%|400%%");
-    snprintf(f.note, sizeof(f.note), "At Rub 'n' Tug Marine. 100%% is what the game asks for a car of its price.");
+    words::fill(f.label, TR("Registering a boat"));
+    s.registering ? static_cast<void>(snprintf(f.value, sizeof(f.value), "%u%%", s.registering)) : words::fill(f.value, TR("Free"));
+    words::fill(f.options, "{free}|25%|50%|75%|100%|125%|150%|175%|200%|225%|250%|275%|300%|325%|350%|375%|400%", {{"free", TR("Free")}});
+    words::fill(f.note, TR("At Rub 'n' Tug Marine. 100% is what the game asks for a car of its price."));
     family::Row& u = out[kFuel] = {sizeof(family::Row), family::kCanChange};
-    snprintf(u.label, sizeof(u.label), "Boats need fuel");
-    snprintf(u.value, sizeof(u.value), "%s", s.fuel ? "On" : "Off");
-    snprintf(u.options, sizeof(u.options), "On|Off");
-    snprintf(u.note, sizeof(u.note), "Boats use up fuel. Stop beside a pump on a dock to fill up.");
+    words::fill(u.label, TR("Boats need fuel"));
+    words::fill(u.value, s.fuel ? TR("On") : TR("Off"));
+    words::fill(u.options, "{on}|{off}", {{"on", TR("On")}, {"off", TR("Off")}});
+    words::fill(u.note, TR("Boats use up fuel. Stop beside a pump on a dock to fill up."));
     AcquireSRWLockShared(&g_lock);
     const std::vector<Earlier> lists = g_earlier;
     ReleaseSRWLockShared(&g_lock);
     std::vector<uint32_t> shown;
     for (const Earlier& e : lists) {
         family::Row& r = out[kRows + shown.size()] = {sizeof(family::Row), family::kCanSelect};
-        snprintf(r.label, sizeof(r.label), "%s", lost_texts::label(e.missing).c_str());
-        snprintf(r.state, sizeof(r.state), "%s", e.state.c_str());
-        snprintf(r.note, sizeof(r.note), "%s", lost_texts::note(e.missing).c_str());
-        snprintf(r.select, sizeof(r.select), "bring them back");
-        snprintf(r.ask, sizeof(r.ask), "%s", lost_texts::ask(e.missing).c_str());
+        words::fill(r.label, "{text}", {{"text", lost_texts::label(e.missing).c_str()}});
+        words::fill(r.state, "{text}", {{"text", e.state.c_str()}});
+        words::fill(r.note, "{text}", {{"text", lost_texts::note(e.missing).c_str()}});
+        words::fill(r.select, TR("bring them back"));
+        words::fill(r.ask, "{text}", {{"text", lost_texts::ask(e.missing).c_str()}});
         shown.push_back(e.when);
     }
     if (shown != g_shown) g_shown = shown, g_moved = GetTickCount64();
@@ -106,7 +107,7 @@ void join(const char* version) {
 }
 void missing(const lost_texts::Count& c, bool bringing) {
     Top t;
-    if (bringing) t.count = 1, t.label = "Bringing them back...", t.note = "One moment.";
+    if (bringing) t.count = 1, t.label = TR("Bringing them back..."), t.note = TR("One moment.");
     else if (c.any()) t.count = 2, t.label = lost_texts::label(c), t.note = lost_texts::note(c), t.ask = c.can() ? lost_texts::ask(c) : "", t.forget = lost_texts::forget(c);
     AcquireSRWLockExclusive(&g_lock);
     g_missing = std::move(t);
@@ -122,6 +123,7 @@ void earlier(const std::vector<Earlier>& all) {
     g_earlier.swap(some);
     ReleaseSRWLockExclusive(&g_lock);
 }
+bool isDone(int marina) { return g_done[marina]; }
 bool wanted(int marina) { return !g_done[marina] && settings::isFree(settings::now(), marina); }
 void done(int marina) { g_done[marina] = true; }
 void forget() {

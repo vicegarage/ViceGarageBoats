@@ -77,7 +77,7 @@ std::string nameOf(uint32_t item) {  // in the game's language
     alignas(16) char t[256] = {};
     host::native(0x5649534554584C47ull, {item, reinterpret_cast<uint64_t>(t), sizeof(t)});  // VISE::_GET_TEXT_LABEL
     t[sizeof(t) - 1] = 0;
-    return t[0] ? t : "Boat";
+    return t[0] ? t : TR("Boat");
 }
 
 // Whether another save was loaded: its list.
@@ -149,8 +149,8 @@ bool look(uint8_t* base, const bool (&owned)[kCount], int home, lost::Seen& s) {
         const owned::Vehicle& v = g_all.all[i];
         if (v.empty()) continue;
         if (!v.boat || !v.look) {
-            // A save without the mods loses the cars in ViceGarage's lots (7647A5..) together with the boats: they can't tell whose list it is.
-            if (v.number) (v.boat || !v.look || v.garage >> 8 == 0x7647A5 ? s.known : s.others).push_back(v.number);
+            // A save without the mods loses the cars in ViceGarage's lots (7647A5..) and the aircraft at the hangars (7647C5..) together with the boats: they can't tell whose list it is.
+            if (v.number) (v.boat || !v.look || v.garage >> 8 == 0x7647A5 || v.garage >> 8 == 0x7647C5 ? s.known : s.others).push_back(v.number);
             continue;
         }
         if (v.number && std::any_of(s.things.begin(), s.things.end(), [&](const lost::Thing& t) { return t.number == v.number; })) continue;  // two with one number: the first counts
@@ -172,7 +172,7 @@ bool seen(ULONGLONG now) {
     const auto is = [](uint64_t native) { return (host::native(native, {}) & 0xFF) != 0; };
     if (is(0x6F9A64F38E2B40A7ull) || !is(0x0430B50DC8065BD9ull)) g_seesFrom = 0;  // GET_IS_LOADING_SCREEN_ACTIVE, IS_SCREEN_FADED_IN
     else if (!g_seesFrom) g_seesFrom = now;
-    return g_seesFrom && now - g_seesFrom >= (GetModuleHandleW(L"ViceGarage.asi") ? 9000u : 3000u);  // the cars' message comes first
+    return g_seesFrom && now - g_seesFrom >= (GetModuleHandleW(L"ViceGarage.asi") ? 17000u : 3000u);  // the cars' message comes first, 8 s long
 }
 
 const looks::Entry* entryOf(const lost::Thing& t) {
@@ -240,8 +240,10 @@ void findEarlier(const std::vector<uint32_t>& numbers, const lost::Seen& s) {
     if (is == was && !g_again) return;
     was = std::move(is), g_again = false, g_offers.clear();
     std::vector<menu::Earlier> rows;
-    if (g_hand && g_follow.settled())
-        for (lost_earlier::Offer& o : lost_earlier::offers(g_lists, numbers, s.owned, s.homes, g_since)) {
+    // Also when this save has a good list of its own: a save made while the mod was not loaded has lost the boats and their list, and the next save has a new
+    // list of the few that are left (B-135, as in ViceGarage). Only lists with something this save does not have are offered.
+    if (g_follow.settled())
+        for (lost_earlier::Offer& o : lost_earlier::offers(g_lists, numbers, s.owned, s.homes, g_since, g_hand)) {
             menu::Earlier e;
             for (const lost::Thing& t : o.list.things) {
                 if (!t.missing) continue;
@@ -251,7 +253,7 @@ void findEarlier(const std::vector<uint32_t>& numbers, const lost::Seen& s) {
             for (int g = 0; g < kCount; g++)
                 if (o.marinas >> g & 1) e.missing.marinas++, e.missing.names.push_back(kAll[g].name);
             if (!e.missing.can()) continue;
-            e.when = o.when, e.state = "From " + dateOf(o.when) + ", $" + withCommas(o.dollars);
+            e.when = o.when, e.state = words::filled(TR("From {date}, ${money}"), {{"date", dateOf(o.when).c_str()}, {"money", withCommas(o.dollars).c_str()}});
             rows.push_back(std::move(e)), g_offers.push_back(std::move(o));
         }
     if (!rows.empty()) game::logf("the file has %d lists with boats or marinas that this save does not have", static_cast<int>(rows.size()));
@@ -311,6 +313,7 @@ void bring(uint8_t* base, const calls::Handle& ped, bool (*owns)(int)) {
 
 }  // namespace
 
+unsigned lostPlaces() { return g_follow.settled() ? g_follow.lostOwned() : 0; }
 void start(const uint8_t* image) {
     looks::start(image);
     if (!saves::api()) return game::logf("no list of the boats is kept: this VISE has no data of mods in saves");
@@ -403,7 +406,7 @@ void frame(uint8_t* base, const calls::Handle& ped, const bool (&owned)[kCount],
         game::logf("%s", t.c_str()), host::notify(t.c_str());
     }
     if (asked.what == menu::What::forget && c.any()) g_follow.forget(), c = {}, game::logf("the missing boats and marinas are forgotten");
-    if (asked.what == menu::What::bring && c.can()) g_bring.on = true, g_bring.list = g_follow.list(), g_bring.marinasLost = g_follow.lostOwned(), game::logf("%s", lost_texts::label(c).c_str());
+    if (asked.what == menu::What::bring && c.can()) g_bring.on = true, g_bring.list = g_follow.list(), g_bring.marinasLost = g_follow.lostOwned(), game::logf("%s", lost_texts::label(c, lost_texts::english).c_str());
     if (asked.what == menu::What::earlier)
         for (const lost_earlier::Offer& o : g_offers)
             if (o.when == asked.when) g_bring.on = true, g_bring.list = o.list, g_bring.marinasLost = o.marinas, game::logf("bringing back what is missing, from the list of %s", dateOf(o.when).c_str());

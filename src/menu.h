@@ -10,6 +10,7 @@ void join(const char* version);
 // From the script: how each marina is now, and whether the player asked for it. One asked for is handed out by the caller.
 // Whether the ini hands that marina out and it has not been done since the save was loaded.
 bool wanted(int marina);
+bool isDone(int marina);  // dealt with since the load
 void done(int marina);
 // Boats and marinas a save lost: two rows on top. asked: what the player chose, once. bringing: it is being done.
 enum class What { none, bring, forget, earlier };

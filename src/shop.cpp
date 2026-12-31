@@ -4,10 +4,13 @@
 
 #include <cmath>
 #include <cstdio>
+#include <memory>
 
 #include "boats.h"
+#include "carried.h"
 #include "dock.h"
 #include "gear.h"
+#include "rods.h"
 #include "stats.h"
 #include "game_calls.h"
 #include "game.h"
@@ -34,6 +37,9 @@
 #include "views.h"
 #include "sight.h"
 #include "vise.h"
+#include "shop_todo.h"
+#include "sign_model.h"
+#include "words.h"
 #ifdef VGB_EDITOR  // a test build: the views are being made in the game (views.h)
 #include VGB_EDITOR
 #endif
@@ -51,8 +57,7 @@ constexpr float kDegree = .0174532925f;
 // ---- the script ----
 vise_handle_t g_sub{};
 SRWLOCK g_lock = SRWLOCK_INIT;
-wire::Do g_todo[8];
-int g_todos = 0;
+Todo g_todo;
 bool g_here = false;
 ScriptFile g_file;
 
@@ -63,25 +68,29 @@ void VISE_CALL heard(void*, vise_str_view_t, vise_str_view_t payload) {
     const wire::Do d = wire::readDo(in);
     AcquireSRWLockExclusive(&g_lock);
     if (d.what == wire::What::here) g_here = true;
-    else if (d.what != wire::What::none && g_todos < 8) g_todo[g_todos++] = d;
+    else g_todo.add(d, GetTickCount64());
     ReleaseSRWLockExclusive(&g_lock);
 }
 wire::Do next() {
-    wire::Do d;
     AcquireSRWLockExclusive(&g_lock);
-    if (g_todos) {
-        d = g_todo[0];
-        for (int i = 1; i < g_todos; i++) g_todo[i - 1] = g_todo[i];
-        g_todos--;
-    }
+    const wire::Do d = g_todo.next();
     ReleaseSRWLockExclusive(&g_lock);
     return d;
 }
 void forget() {
     AcquireSRWLockExclusive(&g_lock);
-    g_todos = 0;
+    g_todo.forget();
     ReleaseSRWLockExclusive(&g_lock);
 }
+struct AtWork {  // as long as a row is carried out
+    static void is(bool on) {
+        AcquireSRWLockExclusive(&g_lock);
+        g_todo.atWork(on);
+        ReleaseSRWLockExclusive(&g_lock);
+    }
+    AtWork() { is(true); }
+    ~AtWork() { is(false); }
+};
 
 // ---- the boat in the shop ----
 float asFloat(uint64_t v) {
@@ -101,7 +110,7 @@ float lengthOf(const Handle& v) {
     return l > 1 && l < 60 ? l : 9;
 }
 // The game's text of that number. A boat's name has its item's.
-void nameOf(uint32_t item, char* to, size_t cap, const char* none = "Boat") {
+void nameOf(uint32_t item, char* to, size_t cap, const char* none = EN("Boat")) {
     alignas(16) char t[256] = {};
     host::native(0x5649534554584C47ull, {item, reinterpret_cast<uint64_t>(t), sizeof(t)});  // VISE::_GET_TEXT_LABEL
     t[sizeof(t) - 1] = 0;
@@ -119,6 +128,7 @@ bool trying() { return false; }
 using Placed = stands::Hand;  // moved by hand from where it stands by itself (views.h)
 struct Open {
     int shop = -1, handle = 0;
+    ULONGLONG mended = 0;  // when the page is to be filled again: the game tells the new health some frames after a repair
     Handle boat;
     float length = 9;
     Handle trailer;      // in the garage: the trailer the boat stands on
@@ -145,7 +155,7 @@ struct Open {
 Open g_open;
 // A page under a tab, as the car mod shops have them: Respray and Parts (Cosmetics), Engine, Propeller and Turbo (Performance). Only for a
 // registered boat: what is bought is kept with it (upgrades.h).
-enum class Page { none, respray, parts, part, upgrade };  // parts: a list of them (the colors of the hull, the lights ...); part: one of them
+enum class Page { none, respray, parts, part, upgrade, gear, rods };  // parts: a list of them (the colors of the hull, the lights ...); part: one of them
 Page g_page = Page::none;
 // A colour is two items for each zone of the body, and a paint type one a zone (the game itself gives a boat
 // another colour in each zone: seen on 60 boats it made, 2026-12-22). Respray paints them all; the other pages one zone each. Some boats
@@ -153,12 +163,12 @@ Page g_page = Page::none;
 int g_zone = 0;  // 0: the whole boat; 1 to 5: one zone
 struct Zone { const char* id; const char* name; const char* about; };
 constexpr Zone kZones[] = {
-    {"respray", "Respray", "Change the vehicle color to reduce recognition."},
-    {"respray1", "Primary Color", "Paint the first color zone only."},
-    {"respray2", "Secondary Color", "Paint the second color zone only."},
-    {"respray3", "Trim Color", "Paint the third color zone only."},
-    {"respray4", "Accent Color", "Paint the fourth color zone only."},
-    {"respray5", "Detail Color", "Paint the fifth color zone only."},
+    {"respray", EN("Respray"), EN("Change the vehicle color to reduce recognition.")},
+    {"respray1", EN("Primary Color"), EN("Paint the first color zone only.")},
+    {"respray2", EN("Secondary Color"), EN("Paint the second color zone only.")},
+    {"respray3", EN("Trim Color"), EN("Paint the third color zone only.")},
+    {"respray4", EN("Accent Color"), EN("Paint the fourth color zone only.")},
+    {"respray5", EN("Detail Color"), EN("Paint the fifth color zone only.")},
 };
 constexpr int kZoneCount = sizeof(kZones) / sizeof(kZones[0]);
 const uint32_t* zoneColour(int c) { return paints::kColours[c].item + (g_zone ? 2 * (g_zone - 1) : 0); }
@@ -191,6 +201,12 @@ int g_part = 0;                             // a part's page: which of the model
 bool g_asked = false;                       // Sell was chosen: the menu asks whether it is meant
 Where g_list = Where::hidden;               // the list of parts that is open, or that a part's page was opened from; hidden: none
 int g_kind = 0;                             // an upgrade page: which of upgrades::kAll
+struct Carried { const char* id; const char* name; const char* about; uint32_t price; };
+constexpr Carried kCarried[carried::kGears] = {
+    {"e0", EN("Scuba Gear"), EN("A dive vest with its tank. Hold the button beside it to change."), 1200},
+};
+constexpr Carried kRods{"r", EN("Fishing Rods"), EN("Rods in the boat's own holders. Take one, fish, and put it back."), 600};
+int g_gear = 0, g_gearShown = -1;           // the page of one of those; what is shown for a look: 0 without, 1 and up at that spot, -1 as bought
 // The lists the menu sends back with a row: its tabs, then a page.
 enum List { kServices = 1, kCosmetics = 2, kPerformance = 3, kStored = 4, kPage = 5, kBodywork = 6 };
 // What the car mod shops ask for a respray of each paint type (a '98 Stanier at Whisler Motorsport, 2026-12-21).
@@ -259,7 +275,7 @@ void partName(const parts::Model& m, int at, char* to, size_t cap) {
     for (const PartNameOn& o : kPartNamesOn)
         if (o.model == m.model && o.slot == slot) return void(snprintf(to, cap, "%s", o.name));
     const PartName* n = named(slot);
-    snprintf(to, cap, "%s", n ? n->name : "Part");
+    snprintf(to, cap, "%s", n ? n->name : EN("Part"));
 }
 const parts::Item* itemOf(uint32_t item) {  // kNames is sorted
     int lo = 0, hi = parts::kNameCount - 1;
@@ -274,10 +290,10 @@ const parts::Item* itemOf(uint32_t item) {  // kNames is sorted
 // The lists of parts under Cosmetics.
 struct Group { const char* id; const char* name; const char* about; Where where; };
 constexpr Group kGroups[] = {
-    {"g0", "Hull & Deck Colors", "Hull, deck, rails and canopy, each in its own color.", Where::hull},
-    {"g1", "Interior Colors", "Seats, dash and wheel, each in its own color.", Where::interior},
-    {"g2", "Engine Colors", "Casing and details of the engine.", Where::engine},
-    {"g3", "Lights", "Deck, cabin and underglow lights, shown out on the water. Best seen after dark.", Where::lights},
+    {"g0", EN("Hull & Deck Colors"), EN("Hull, deck, rails and canopy, each in its own color."), Where::hull},
+    {"g1", EN("Interior Colors"), EN("Seats, dash and wheel, each in its own color."), Where::interior},
+    {"g2", EN("Engine Colors"), EN("Casing and details of the engine."), Where::engine},
+    {"g3", EN("Lights"), EN("Deck, cabin and underglow lights, shown out on the water. Best seen after dark."), Where::lights},
 };
 const Group* groupOf(Where w) {
     for (const Group& g : kGroups)
@@ -382,11 +398,11 @@ int swatchOf(const upgrades::Boat& b, uint32_t item) {
 void choiceName(const parts::Part& p, uint32_t item, char* to, size_t cap) {
     const parts::Model* here = modelHere();
     if (const LightOn* l = here ? lightOn(here->model, p.slot, item == upgrades::kNone ? 0 : item) : nullptr; l && l->name) return void(snprintf(to, cap, "%s", l->name));
-    if (!item || item == upgrades::kNone) return void(snprintf(to, cap, "%s", upgrades::several(p.slot) ? "Remove All" : "None"));
-    if (const Worn* w = wornBy(item)) return void(snprintf(to, cap, w->faded ? "%s, Faded" : "%s", zoneCalled(w->zone).name));
+    if (!item || item == upgrades::kNone) return void(snprintf(to, cap, "%s", upgrades::several(p.slot) ? EN("Remove All") : EN("None")));
+    if (const Worn* w = wornBy(item)) return void(words::fill(to, cap, w->faded ? TR("{paint}, Faded") : "{paint}", {{"paint", words::get(zoneCalled(w->zone).name)}}));
     if (const parts::Item* i = itemOf(item)) return void(snprintf(to, cap, "%s", i->name));
     const PartName* n = named(p.slot);
-    snprintf(to, cap, "%s", n ? n->name : "Part");  // what it came with, and the shop does not sell
+    snprintf(to, cap, "%s", n ? n->name : EN("Part"));  // what it came with, and the shop does not sell
 }
 // Where on the boat a choice is; for "None" and what the shop does not sell, where the first one is.
 const sight::Focus* focusOf(const parts::Part& p, uint32_t item) {
@@ -472,13 +488,17 @@ void lay(const Handle& b, const shops::Shop& w) {
 // ---- the garage ----
 // The boat goes up on a trailer that fits it, in the shop's garage, the door open, seen from outside; it goes back into the water when the menu closes.
 // What stands in the garage is taken away first (the game puts a boat on a trailer of its own in some).
-bool loadModel(uint64_t model) {
-    for (int i = 0; i < 300; i++, host::wait(0)) {
-        host::native(0x9DB903CF05D701C5ull, {model, 0});  // REQUEST_MODEL
-        if (host::native(0x622A2E49ED7C4747ull, {model}) & 0xFF) return true;  // HAS_MODEL_LOADED
+struct Model {  // in memory as long as this lives. Every request counts and a release takes one away (measured 2026-12-29): so one of each
+    uint64_t id;
+    bool ready = false;
+    explicit Model(uint64_t model) : id(model) {
+        host::native(0x9DB903CF05D701C5ull, {id, 0});  // REQUEST_MODEL
+        for (int i = 0; i < 300 && !(ready = host::native(0x622A2E49ED7C4747ull, {id}) & 0xFF); i++) host::wait(0);  // HAS_MODEL_LOADED
     }
-    return false;
-}
+    ~Model() { host::native(0xD742B065B5269106ull, {id}); }  // SET_MODEL_AS_NO_LONGER_NEEDED
+    Model(const Model&) = delete;
+    Model& operator=(const Model&) = delete;
+};
 sight::Shot inGarage(const shops::Garage& g, float length, float along) {  // the whole boat; chosen for a boat of 6 m; it sees more of a longer one rather than standing back into a wall
     const float h = g.heading * kDegree, mx = -std::sin(h) * along, my = std::cos(h) * along;  // it goes with the trailer
     const float x = g.cx + mx, y = g.cy + my, z = g.cz;
@@ -608,6 +628,8 @@ void pageKey(char (&to)[12]) {
     const parts::Model* m = g_page == Page::part ? modelHere() : nullptr;
     if (g_page == Page::respray) snprintf(to, sizeof(to), "paint%d", g_zone);
     else if (g_page == Page::parts && groupOf(g_list)) snprintf(to, sizeof(to), "%.11s", groupOf(g_list)->id);
+    else if (g_page == Page::gear) snprintf(to, sizeof(to), "gear%d", g_gear);
+    else if (g_page == Page::rods) snprintf(to, sizeof(to), "rods");
     else if (m && g_part >= 0 && g_part < m->count) snprintf(to, sizeof(to), "s%08X", parts::kParts[m->first + g_part].slot);
     else snprintf(to, sizeof(to), "%s", g_page == Page::upgrade ? "up" : "main");
 }
@@ -693,12 +715,74 @@ void lamps(bool on) {
     if (calls::exists(g_open.boat) && (on || g_open.trailer)) host::native(0x3465D18749B305EBull, {g_open.boat.a, g_open.boat.b, on, 1, 0});  // SET_VEHICLE_ENGINE_ON
     if (over && calls::exists(g_open.boat)) mend(g_open.boat, g_open.sound);
 }
+// Who came along: on the boat's other seats, or the player's company close by (the second character). They wait where the player waits and sit on the
+// boat with them afterwards: else they stood where the boat had been and had to run after it (the user, 2026-12-29, B-134).
+struct Guest { Handle ped; int seat; bool put = false; float x = 0, y = 0; };  // seat: 0 the first beside the driver, -1 none; put: we have set them down at x y
+Guest g_guests[8];
+int g_guestCount = 0;
+// When the second character's time with the player ends, the game takes them far off, unseen and held, until they are called again (seen 2026-12-29: 4000 4000
+// 2500). From then on they are not ours to move: seated on the boat, they were an unseen passenger who never got off.
+bool stillHere(Guest& g, const Handle& boat) {
+    if (!calls::exists(g.ped)) return false;
+    const calls::Vec p = calls::position(g.ped), b = calls::position(boat);
+    if (g.put ? std::hypot(p.x - g.x, p.y - g.y) < 15 : !calls::exists(boat) || std::hypot(p.x - b.x, p.y - b.y) < 100) return true;
+    game::logf("who came along has gone: the game has taken them elsewhere");
+    return g.ped = {}, false;
+}
+void company(const Handle& boat) {
+    g_guestCount = 0;
+    const Handle me = calls::player();
+    const calls::Vec at = calls::position(boat);
+    const auto add = [&](const Handle& h, int seat) {
+        if (g_guestCount == 8 || !calls::exists(h) || h == me || !(host::native(0xD225B15A307E896Eull, {h.a, h.b}) & 0xFF) || !(host::native(0x805BFB3500369134ull, {h.a, h.b}) & 0xFF)) return;  // IS_ENTITY_A_PED, IS_ENTITY_VISIBLE
+        for (int i = 0; i < g_guestCount; i++)
+            if (g_guests[i].ped == h) return;
+        g_guests[g_guestCount++] = {h, seat};
+        game::logf("someone comes along: %s, %.0f m from the boat", seat < 0 ? "not on a seat" : "on a seat", std::hypot(calls::position(h).x - at.x, calls::position(h).y - at.y));
+    };
+    const int seats = std::min(16, static_cast<int>(static_cast<int32_t>(host::native(0xEA19D1F9563AA0E3ull, {boat.a, boat.b}))));  // GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS
+    for (int i = 0; i < seats; i++) {
+        Handle h;
+        h.a = host::native(0x8F49AC9944BF22DDull, {boat.a, boat.b, static_cast<uint64_t>(i)}, &h.b);  // GET_PED_IN_VEHICLE_SEAT
+        add(h, i);
+    }
+    Handle group;
+    group.a = host::native(0x4B18598A0E9D1ECCull, {me.a, me.b}, &group.b);  // GET_PED_GROUP_INDEX
+    for (int i = 0; group && i < 7; i++) {
+        Handle h;
+        h.a = host::native(0x30DC1268AEBAAB7Cull, {group.a, group.b, static_cast<uint64_t>(i)}, &h.b);  // GET_PED_AS_GROUP_MEMBER
+        if (!calls::exists(h)) continue;
+        if (const calls::Vec w = calls::position(h); std::hypot(w.x - at.x, w.y - at.y) < 60) add(h, -1);
+    }
+}
+// On the boat again: on their seat, else the first free one. No seat left: ashore before the hall (put on a kayak they fell into the water).
+void seatGuests(const Handle& boat) {
+    if (!calls::exists(boat)) return;
+    const auto isFree = [&](int seat) { return (host::native(0x355B131B1FAD3E4Eull, {boat.a, boat.b, calls::s32(static_cast<uint32_t>(seat)), 0}) & 0xFF) != 0; };  // IS_VEHICLE_SEAT_FREE
+    const int seats = std::min(16, static_cast<int>(static_cast<int32_t>(host::native(0xEA19D1F9563AA0E3ull, {boat.a, boat.b}))));
+    for (int i = 0; i < g_guestCount; i++) {
+        Guest& g = g_guests[i];
+        if (!stillHere(g, boat)) continue;
+        g.put = false;
+        if (calls::vehicleOf(g.ped) == boat) continue;
+        int seat = g.seat >= 0 && isFree(g.seat) ? g.seat : -1;
+        for (int k = 0; k < seats && seat < 0; k++)
+            if (isFree(k)) seat = k;
+        if (seat >= 0) host::native(0x61E3F9C208A4F29Dull, {g.ped.a, g.ped.b, boat.a, boat.b, static_cast<uint64_t>(seat)});  // SET_PED_INTO_VEHICLE
+        game::logf(seat >= 0 ? "who came along is on the boat again: seat %d" : "no seat left on the boat: who came along waits ashore", seat);
+        if (seat >= 0 || g_open.shop < 0) continue;
+        const auto& ashore = shops::kAll[g_open.shop].onFoot;
+        host::native(0x53E25C7ADC65CCAEull, {g.ped.a, g.ped.b, calls::two(ashore.x + 1.2f * static_cast<float>(i), ashore.y), bits(ashore.z), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET
+        g.ped = {};
+    }
+}
 // The game takes the driver off the seat when the boat is set somewhere else, and one standing on the trailer goes wherever the trailer is taken.
 // The player is put back at the wheel when the boat is back in the water.
 void atTheWheel(const Handle& boat) {
     const Handle ped = calls::player();
     if (!calls::exists(ped) || !calls::exists(boat)) return;
     host::native(0x61E3F9C208A4F29Dull, {ped.a, ped.b, boat.a, boat.b, 0xFFFFFFFFFFFFFFFFull});  // SET_PED_INTO_VEHICLE: the driver's seat
+    seatGuests(boat);
 }
 // While the boat is in the garage the player is out of it, unseen and held where the boat lay (the user, 2026-12-21: nobody has to be on the
 // boat). With its driver in it the trailer took the boat as its load, and nothing untied them.
@@ -719,13 +803,21 @@ void remark(const Handle& b) {
 void selfTying(const Handle& v, bool on) {
     if (calls::exists(v)) host::native(0xE326BD21AFECAB6Aull, {v.a, v.b, on, 0});  // SET_VEHICLE_AUTOMATICALLY_ATTACHES
 }
-void aside(bool on, float x, float y, float z) {
-    const Handle ped = calls::player();
+void aside(const Handle& ped, bool on, float x, float y, float z) {
     if (!calls::exists(ped)) return;
     if (on) host::native(0x53E25C7ADC65CCAEull, {ped.a, ped.b, calls::two(x, y), bits(z), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET: out of the boat
     host::native(0x37B27ED0E86B4B03ull, {ped.a, ped.b, !on});  // SET_ENTITY_VISIBLE
     host::native(0x3BD903475A3C78C9ull, {ped.a, ped.b, on});  // SET_ENTITY_INVINCIBLE: whoever waits unseen in the water is not to drown or be hit
     hold(ped, on);
+}
+void aside(bool on, float x, float y, float z) {
+    aside(calls::player(), on, x, y, z);
+    for (int i = 0; i < g_guestCount; i++) {
+        Guest& g = g_guests[i];
+        if (!stillHere(g, g_open.boat)) continue;
+        if (on) g.put = true, g.x = x + 1.2f * static_cast<float>(i + 1), g.y = y;
+        aside(g.ped, on, g.x, g.y, z);
+    }
 }
 // The trailer takes the boat on it as its load, and nothing unties them (2026-12-21: DETACH_ENTITY, the trailer and carrier calls); only VISE's
 // script, which made it, may delete it, and VISE has no call for that. A frozen trailer does not pull the boat (it stayed in the water, also with
@@ -973,7 +1065,8 @@ bool intoGarage(const Handle& boat) {
     const stands::Place& to = g_open.at;
     if (to.on == stands::On::water) return game::logf("the boat stays in the water: %.1f m long and %.1f m high, it does not fit this garage", high[1] - low[1], high[2] - low[2]), false;
     const uint64_t tm = shops::kTrailers[to.trailerKind].model;
-    if (!loadModel(tm)) return game::logf("the trailer did not load"), false;
+    const Model loaded(tm);
+    if (!loaded.ready) return game::logf("the trailer did not load"), false;
     const float trX = to.trailer.x, trY = to.trailer.y;
     const float tz = g.floor + stands::kWheels;  // a trailer's own point is that high above its wheels
     const auto atSpot = [&](const Handle& h) {
@@ -1001,7 +1094,6 @@ bool intoGarage(const Handle& boat) {
     inTheWay(g, true);
     hold(tr, true);
     host::native(0x37B27ED0E86B4B03ull, {tr.a, tr.b, to.on == stands::On::trailer});  // SET_ENTITY_VISIBLE: it was put away unseen
-    host::native(0x9A3497DBF63B5E2Eull, {tm});  // SET_MODEL_AS_NO_LONGER_NEEDED
     g_open.trailer = tr;
     if (const Handle l = loadOf(tr, g.x, g.y); l && !(l == boat)) unseen(l);
     selfTying(tr, false), selfTying(boat, false);
@@ -1145,10 +1237,29 @@ void withEditor() {  // each frame: what is shown goes to the editor, what it ch
     l->seen = GetTickCount64();
 }
 #endif
+// The fishing rods (rods.h): the game's own, each set in the holders of this boat is one item of a slot of the game's.
+uint32_t rodsBoat() {  // the list may name the game's other item for the same model
+    const boats::Kind* k = dock::kindOf(g_open.boat);
+    if (!k || rods::set(k->item, 0)) return k ? k->item : 0;
+    const boats::Kind* twin = dock::sameModel(*k);
+    return twin ? twin->item : k->item;
+}
+int rodsNow(const upgrades::Boat& b) { return rods::which(rodsBoat(), partNow(b, rods::kSlot)); }  // -1: none
+const sight::Focus* rodsFocus(int n) {
+    static sight::Focus f[rods::kSets];  // one each: the camera tells them apart by where they are kept
+    const rods::Set* s = n >= 0 && n < rods::kSets ? rods::set(rodsBoat(), n) : nullptr;
+    return s ? &(f[n] = rods::focusOf(*s)) : nullptr;
+}
 // What the open page is about, before anything on it is chosen.
 void pointAtPage() {
     const parts::Model* m = modelHere();
     if (g_page == Page::respray) return point(m && g_zone && m->zoneFocus[g_zone - 1] >= 0 ? &parts::kFocus[m->zoneFocus[g_zone - 1]] : nullptr);
+    if (g_page == Page::gear) {  // the spot under the pointer, else where it is, else the first
+        const auto gear = static_cast<carried::Gear>(g_gear);
+        const int at = g_gearShown > 0 ? g_gearShown - 1 : carried::spotOf(upgrades::of(hooks::lookOf(g_open.boat.a, g_open.boat.b)), gear);
+        return point(carried::focus(gear, std::max(at, 0)));
+    }
+    if (g_page == Page::rods) return point(rodsFocus(std::max(rodsNow(upgrades::of(hooks::lookOf(g_open.boat.a, g_open.boat.b))), 0)));
     if (g_page == Page::part && m && g_part < m->count) {
         const parts::Part& p = parts::kParts[m->first + g_part];
         const uint32_t now = wornAs(p, partNow(upgrades::of(hooks::lookOf(g_open.boat.a, g_open.boat.b)), p.slot));
@@ -1168,21 +1279,21 @@ constexpr uint32_t kUnpainted[] = {0xCEEF7B58, 0xDCBA96EE};  // a Skivvy's Class
 const char* lacks(const parts::Model& m, uint32_t slot, uint32_t roof, uint32_t engine, uint32_t livery) {
     if (slot == kDecals)
         for (const uint32_t l : parts::kNoDecals)
-            if (l == livery) return "Doesn't go with this livery";
+            if (l == livery) return EN("Doesn't go with this livery");
     if (slot == kDecals && !livery)  // without one the game leaves every decal off, on each boat that has liveries (all tried, 2026-12-25)
         for (int i = 0; i < m.count; i++)
-            if (parts::kParts[m.first + i].slot == kLivery) return "Needs a livery";
-    if (const PartName* n = named(slot); engine == kDrives && (slot == kStickers || (n && n->where == Where::engine))) return "Needs outboards";
-    if (const PartName* n = named(slot); engine == kBare && n && n->where == Where::engine) return "Bare engines have no casing";
+            if (parts::kParts[m.first + i].slot == kLivery) return EN("Needs a livery");
+    if (const PartName* n = named(slot); engine == kDrives && (slot == kStickers || (n && n->where == Where::engine))) return EN("Needs outboards");
+    if (const PartName* n = named(slot); engine == kBare && n && n->where == Where::engine) return EN("Bare engines have no casing");
     if (const PartName* n = named(slot); n && n->where == Where::engine)
         for (const uint32_t e : kUnpainted)
-            if (e == engine) return "Needs the Slim 200 Outboard";
-    if (slot == 0xE1E4BC6B && engine == 0x3F3BB0BD) return "Needs the Racing Outboards";  // Casing Detail 3 on a Clarion's Twin 640 Classic: every color left off (2026-12-25)
-    if (slot == 0xAB67274F || slot == 0x1966440B) return roof == 0x24C7AF2E || roof == 0x76CB5858 || roof == 0x8901FCC5 ? nullptr : "Needs a canvas top";
+            if (e == engine) return EN("Needs the Slim 200 Outboard");
+    if (slot == 0xE1E4BC6B && engine == 0x3F3BB0BD) return EN("Needs the Racing Outboards");  // Casing Detail 3 on a Clarion's Twin 640 Classic: every color left off (2026-12-25)
+    if (slot == 0xAB67274F || slot == 0x1966440B) return roof == 0x24C7AF2E || roof == 0x76CB5858 || roof == 0x8901FCC5 ? nullptr : EN("Needs a canvas top");
     if (slot == 0xD4C4E6B3)  // the hardtop's color: on the boats that have a choice of roofs
         for (int i = 0; i < m.count; i++)
-            if (parts::kParts[m.first + i].slot == kRoof) return roof == 0x29C760BE || roof == 0x9D42A48E ? nullptr : "Needs a hard top";
-    if ((m.model == 0x4F16D5EA || m.model == 0x24746B27) && (slot == 0xFF4FB4A6 || slot == 0x253270AB || slot == 0x4BA8C802)) return roof ? nullptr : "Needs a roof";
+            if (parts::kParts[m.first + i].slot == kRoof) return roof == 0x29C760BE || roof == 0x9D42A48E ? nullptr : EN("Needs a hard top");
+    if ((m.model == 0x4F16D5EA || m.model == 0x24746B27) && (slot == 0xFF4FB4A6 || slot == 0x253270AB || slot == 0x4BA8C802)) return roof ? nullptr : EN("Needs a roof");
     return nullptr;
 }
 // A Fortune's Tall Mast & Generator: listed for it, but the game takes it off whatever else is on the boat (each deck gear alone, all gear and the
@@ -1193,13 +1304,13 @@ void partRow(wire::Row& r, const parts::Model& m, int i, const upgrades::Boat& b
     const parts::Part& p = parts::kParts[m.first + i];
     const uint32_t now = wornAs(p, partNow(b, p.slot)), roof = partNow(b, kRoof), engine = partNow(b, kOutboards), livery = partNow(b, kLivery);
     snprintf(r.id, sizeof(r.id), "s%d", i);
-    partName(m, i, r.label, sizeof(r.label)), set(r.title, r.label), set(r.act, "SELECT");
+    partName(m, i, r.label, sizeof(r.label)), set(r.title, r.label), set(r.act, EN("SELECT"));
     if (const Lying l = upgrades::several(p.slot) ? lying(b, p.slot) : Lying{}; !upgrades::several(p.slot) || l.n == 1) choiceName(p, now, r.status, sizeof(r.status));
-    else if (l.n) snprintf(r.status, sizeof(r.status), "%d on the boat", l.n);
-    else set(r.status, "None");
+    else if (l.n) words::fill(r.status, TR("{count} on the boat"), {{"count", words::Number(l.n)}});
+    else set(r.status, EN("None"));
     if (now && p.colour) r.rgb = swatchOf(b, now);
     const char* dark = nullptr;  // on a Nepa and a Rhode the accent lights' Off is off for the deck's too (2026-12-26)
-    if (((m.model == 0x3AA11345 && p.slot == 0x3B8F9DA8) || (m.model == 0x7352BF49 && p.slot == 0x04266861)) && partNow(b, 0xF3B1D1AB) == 0x7B107214) dark = "Cabin Accent Lights are off";
+    if (((m.model == 0x3AA11345 && p.slot == 0x3B8F9DA8) || (m.model == 0x7352BF49 && p.slot == 0x04266861)) && partNow(b, 0xF3B1D1AB) == 0x7B107214) dark = EN("Cabin Accent Lights are off");
     if (const char* why = dark ? dark : lacks(m, p.slot, roof, engine, livery)) r.off = true, r.rgb = -1, set(r.icon, "lock"), set(r.sign, "lock"), set(r.status, why);
 }
 uint32_t priceOf(const Handle& boat) {
@@ -1235,10 +1346,10 @@ void fillPage(wire::State& s, uint32_t look, uint64_t dollars) {
             const paints::Colour& c = paints::kColours[i];
             wire::Row& r = s.sub[s.subs++];
             snprintf(r.id, sizeof(r.id), "c%d", i);
-            nameOf(c.name, r.label, sizeof(r.label), "Paint"), set(r.title, r.label), set(r.act, "BUY");
+            nameOf(c.name, r.label, sizeof(r.label), EN("Paint")), set(r.title, r.label), set(r.act, EN("BUY"));
             r.rgb = static_cast<int>(paints::kRgb[i]);
-            if (now == zoneColour(i)[0] && sameType) r.off = true, set(r.sign, "check"), set(r.status, "Applied");
-            else wire::dollars(r.price, sizeof(r.price), kTypePrice[g_type], "$"), r.lacking = r.off = dollars < kTypePrice[g_type], set(r.status, "Not owned");
+            if (now == zoneColour(i)[0] && sameType) r.off = true, set(r.sign, "check"), set(r.status, EN("Applied"));
+            else wire::dollars(r.price, sizeof(r.price), kTypePrice[g_type], "$"), r.lacking = r.off = dollars < kTypePrice[g_type], set(r.status, EN("Not owned"));
         }
     } else if (g_page == Page::upgrade) {
         const upgrades::Kinds& k = upgrades::kAll[g_kind];
@@ -1246,9 +1357,9 @@ void fillPage(wire::State& s, uint32_t look, uint64_t dollars) {
         for (int l = 0; l < k.levels && s.subs < 64; l++) {
             wire::Row& r = s.sub[s.subs++];
             snprintf(r.id, sizeof(r.id), "u%d%d", g_kind, l);
-            set(r.label, k.names[l]), set(r.desc, upgrades::kAbout[g_kind]), set(r.act, "BUY");
+            set(r.label, k.names[l]), set(r.desc, upgrades::kAbout[g_kind]), set(r.act, EN("BUY"));
             if (b.up.at[g_kind] == l) {
-                r.off = true, set(r.icon, "check"), set(r.sign, "check"), set(r.status, "Installed");
+                r.off = true, set(r.icon, "check"), set(r.sign, "check"), set(r.status, EN("Installed"));
                 continue;
             }
             upgrades::Levels with = b.up;
@@ -1258,9 +1369,42 @@ void fillPage(wire::State& s, uint32_t look, uint64_t dollars) {
             if (cost) wire::dollars(r.price, sizeof(r.price), cost, "$");
             r.lacking = r.off = dollars < cost;
         }
+    } else if (g_page == Page::gear) {
+        const Carried& c = kCarried[g_gear];
+        set(s.page, c.name), s.step = true;
+        const auto gear = static_cast<carried::Gear>(g_gear);
+        const int at = carried::spotOf(b, gear);
+        for (int on = 0; on <= carried::kSpots; on++) {  // none, then its spots: it is in one of them
+            const char* spot = on ? carried::spotName(g_open.boat, gear, on - 1) : nullptr;
+            if (on && !spot) continue;
+            const char* no = on ? carried::whyNot(gear, on - 1) : nullptr;
+            const bool here = at == on - 1;
+            wire::Row& r = s.sub[s.subs++];
+            snprintf(r.id, sizeof(r.id), "e%d", on);
+            set(r.label, on ? spot : EN("None")), set(r.title, r.label), set(r.desc, c.about), set(r.act, !on ? EN("REMOVE") : at < 0 ? EN("BUY") : EN("MOVE"));
+            if (here) r.off = true, set(r.sign, "check"), set(r.status, !on ? EN("Nothing on the boat") : no ? no : EN("On the boat"));
+            else if (on && no) r.off = true, set(r.sign, "lock"), set(r.status, no);
+            else if (on && at >= 0) set(r.status, EN("Moves it here"));
+            else if (on) wire::dollars(r.price, sizeof(r.price), c.price, "$"), r.lacking = r.off = dollars < c.price, set(r.status, EN("Not owned"));
+            else set(r.status, EN("Takes it off"));
+        }
+    } else if (g_page == Page::rods) {
+        set(s.page, kRods.name), s.step = true;
+        const int at = rodsNow(b);
+        for (int on = 0; on <= rods::kSets; on++) {  // none, then the sets there are for this boat
+            const rods::Set* one = on ? rods::set(rodsBoat(), on - 1) : nullptr;
+            if (on && !one) break;
+            wire::Row& r = s.sub[s.subs++];
+            snprintf(r.id, sizeof(r.id), "r%d", on);
+            set(r.label, on ? one->name : EN("None")), set(r.title, r.label), set(r.desc, kRods.about), set(r.act, !on ? EN("REMOVE") : at < 0 ? EN("BUY") : EN("MOVE"));
+            if (at == on - 1) r.off = true, set(r.sign, "check"), set(r.status, on ? EN("On the boat") : EN("Nothing on the boat"));
+            else if (on && at >= 0) set(r.status, EN("Moves them here"));
+            else if (on) wire::dollars(r.price, sizeof(r.price), kRods.price, "$"), r.lacking = r.off = dollars < kRods.price, set(r.status, EN("Not owned"));
+            else set(r.status, EN("Takes them off"));
+        }
     } else if (const parts::Model* m = partsHere(); m && g_page == Page::parts) {
         const Group* list = groupOf(g_list);
-        set(s.page, list ? list->name : "Parts");
+        set(s.page, list ? list->name : EN("Parts"));
         for (int i = 0; i < m->count && s.subs < 64; i++)
             if (const parts::Part& p = parts::kParts[m->first + i]; whereOf(p) == g_list) partRow(s.sub[s.subs++], *m, i, b);
     } else if (m && g_page == Page::part && g_part >= 0 && g_part < m->count) {
@@ -1275,28 +1419,28 @@ void fillPage(wire::State& s, uint32_t look, uint64_t dollars) {
                 wire::Row& r = s.sub[s.subs++];
                 const uint32_t item = choice(p, n), other = item ? inTheWayOf(all, item) : 0;
                 snprintf(r.id, sizeof(r.id), "p%d", n);
-                choiceName(p, item, r.label, sizeof(r.label)), set(r.title, r.label), set(r.act, "BUY");
-                if (!item) set(r.act, "REMOVE"), r.off = !lying(b, p.slot).n, set(r.status, r.off ? "Nothing on the boat" : "Takes everything off");
-                else if (lies(all, item)) set(r.act, "REMOVE"), set(r.sign, "check"), set(r.status, "On the boat");
+                choiceName(p, item, r.label, sizeof(r.label)), set(r.title, r.label), set(r.act, EN("BUY"));
+                if (!item) set(r.act, EN("REMOVE")), r.off = !lying(b, p.slot).n, set(r.status, r.off ? EN("Nothing on the boat") : EN("Takes everything off"));
+                else if (lies(all, item)) set(r.act, EN("REMOVE")), set(r.sign, "check"), set(r.status, EN("On the boat"));
                 else if (other) {
                     char t[48];
                     choiceName(p, other, t, sizeof(t));
-                    r.off = true, set(r.sign, "lock"), snprintf(r.status, sizeof(r.status), "No room: %s is in the way. Remove it first.", t);
+                    r.off = true, set(r.sign, "lock"), words::fill(r.status, TR("No room: {part} is in the way. Remove it first."), {{"part", words::get(t)}});
                 } else {
                     const uint32_t cost = partPrice(p, item);
-                    wire::dollars(r.price, sizeof(r.price), cost, "$"), r.lacking = r.off = dollars < cost, set(r.status, "Not owned");
+                    wire::dollars(r.price, sizeof(r.price), cost, "$"), r.lacking = r.off = dollars < cost, set(r.status, EN("Not owned"));
                 }
                 continue;
             }
             wire::Row& r = s.sub[s.subs++];
             snprintf(r.id, sizeof(r.id), "p%d", n);
-            choiceName(p, choice(p, n), r.label, sizeof(r.label)), set(r.title, r.label), set(r.act, "BUY");
+            choiceName(p, choice(p, n), r.label, sizeof(r.label)), set(r.title, r.label), set(r.act, EN("BUY"));
             if (p.colour && choice(p, n)) r.rgb = swatchOf(b, choice(p, n));
-            if (choice(p, n) == now) r.off = true, set(r.sign, "check"), set(r.status, "Applied");
-            else if (choice(p, n) == kNeverStays) r.off = true, set(r.sign, "lock"), set(r.status, "Doesn't fit on this boat");
+            if (choice(p, n) == now) r.off = true, set(r.sign, "check"), set(r.status, EN("Applied"));
+            else if (choice(p, n) == kNeverStays) r.off = true, set(r.sign, "lock"), set(r.status, EN("Doesn't fit on this boat"));
             else {
                 const uint32_t cost = partPrice(p, choice(p, n));
-                wire::dollars(r.price, sizeof(r.price), cost, "$"), r.lacking = r.off = dollars < cost, set(r.status, "Not owned");
+                wire::dollars(r.price, sizeof(r.price), cost, "$"), r.lacking = r.off = dollars < cost, set(r.status, EN("Not owned"));
             }
         }
     }
@@ -1320,31 +1464,31 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
     if (const uint32_t maker = model ? static_cast<uint32_t>(host::native(0xC25D404CF77FA2CDull, {model})) : 0) nameOf(maker, s.make, sizeof(s.make), "");  // _GET_VEHICLE_MAKE_NAME_HASH_FROM_MODEL
     s.services = 4, s.performances = upgrades::kKinds;
     const auto fact = [&s](const char* name, const char* text) { set(s.fact[s.facts].name, name), set(s.fact[s.facts].text, text), s.facts++; };
-    char text[32];
+    char text[64], number[32];
     if (const stats::Speed v = stats::of(modelKey(), upgrades::of(hooks::lookOf(g_open.boat.a, g_open.boat.b)).up); v.top > 0) {
         s.bars = 2;
-        set(s.bar[0].name, "Top speed"), s.bar[0].value = stats::bar(v.top, stats::kTopFull);
-        set(s.bar[1].name, "Acceleration"), s.bar[1].value = stats::bar(v.pull, stats::kPullFull);
+        set(s.bar[0].name, EN("Top speed")), s.bar[0].value = stats::bar(v.top, stats::kTopFull);
+        set(s.bar[1].name, EN("Acceleration")), s.bar[1].value = stats::bar(v.pull, stats::kPullFull);
         s.rating = (s.bar[0].value + s.bar[1].value) / 2;
-        snprintf(text, sizeof(text), "%d mph", stats::mph(v.top)), fact("Top speed", text);
+        words::fill(text, TR("{speed} mph"), {{"speed", words::Number(stats::mph(v.top))}}), fact(EN("Top speed"), text);
     }
-    fact("Type", kind && kind->jetski ? "Jet ski" : "Boat");
-    snprintf(text, sizeof(text), "%.0f ft", g_open.length * 3.28084f), fact("Length", text);
+    fact(EN("Type"), kind && kind->jetski ? EN("Jet ski") : EN("Boat"));
+    snprintf(number, sizeof(number), "%.0f", g_open.length * 3.28084f), words::fill(text, TR("{length} ft"), {{"length", number}}), fact(EN("Length"), text);
     if (const float kg = asFloat(host::native(0xA558E927B96DD88Cull, {g_open.boat.a, g_open.boat.b})); kg > 1 && kg < 1e6f)  // _GET_ENTITY_MASS
-        wire::dollars(text, sizeof(text), static_cast<uint64_t>(kg * 2.20462f)), strcat_s(text, " lb"), fact("Weight", text);
+        wire::dollars(number, sizeof(number), static_cast<uint64_t>(kg * 2.20462f)), words::fill(text, TR("{weight} lb"), {{"weight", number}}), fact(EN("Weight"), text);
 
     wire::Row& fix = s.service[0];
-    set(fix.id, "repair"), set(fix.label, "Repair"), set(fix.title, "Repair"), set(fix.desc, "Repairs engine and collision damage."), set(fix.act, "BUY");
+    set(fix.id, "repair"), set(fix.label, EN("Repair")), set(fix.title, EN("Repair")), set(fix.desc, EN("Repairs engine and collision damage.")), set(fix.act, EN("BUY"));
     if (const uint32_t cost = shops::repairDollars(body(g_open.boat), engine(g_open.boat), priceOf(g_open.boat))) {
         wire::dollars(fix.price, sizeof(fix.price), cost, "$");
         fix.lacking = fix.off = m.dollars < cost;
-    } else fix.off = true, set(fix.icon, "check"), set(fix.status, "Repaired"), set(fix.sign, "check");
+    } else fix.off = true, set(fix.icon, "check"), set(fix.status, EN("Repaired")), set(fix.sign, "check");
 
     const auto locked = [](wire::Row& r, const char* why) { r.off = true, set(r.icon, "lock"), set(r.sign, "lock"), set(r.status, why); };
     const uint32_t look = hooks::lookOf(g_open.boat.a, g_open.boat.b);
     const auto page = [&](wire::Row& r, const char* id, const char* name, const char* about) {
-        set(r.id, id), set(r.label, name), set(r.title, name), set(r.desc, about), set(r.act, "SELECT");
-        if (!look && !trying()) locked(r, "Register the boat first");
+        set(r.id, id), set(r.label, name), set(r.title, name), set(r.desc, about), set(r.act, EN("SELECT"));
+        if (!look && !trying()) locked(r, EN("Register the boat first"));
     };
     // A page for each paint the boat wears: by itself, or by what was chosen for its hull. Respray, the whole boat at once, only where there is one paint
     // (the user, 2026-12-24: with a page for each it only paints over them all).
@@ -1367,7 +1511,7 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
             if (where == Where::cosmetics ? s.cosmetics >= 12 : s.bodyworks >= 48) continue;
             wire::Row& r = where == Where::cosmetics ? s.cosmetic[s.cosmetics++] : s.bodywork[s.bodyworks++];
             partRow(r, *ours, i, b);
-            if (!look && !trying()) locked(r, "Register the boat first");
+            if (!look && !trying()) locked(r, EN("Register the boat first"));
         }
         for (const Group& g : kGroups) {
             int n = 0;
@@ -1375,52 +1519,67 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
             if (n) page(s.cosmetic[s.cosmetics++], g.id, g.name, g.about);
         }
     }
+    for (int g = 0; kind && g < carried::kGears && s.bodyworks < 48; g++) {
+        const boats::Kind* twin = dock::sameModel(*kind);
+        if (!carried::offered(kind->item, static_cast<carried::Gear>(g)) && !(twin && carried::offered(twin->item, static_cast<carried::Gear>(g)))) continue;
+        wire::Row& r = s.bodywork[s.bodyworks++];
+        page(r, kCarried[g].id, kCarried[g].name, kCarried[g].about);
+        if (look) set(r.status, carried::has(upgrades::of(look), static_cast<carried::Gear>(g)) ? EN("On the boat") : EN("None"));
+    }
+    if (kind && rods::set(rodsBoat(), 0) && s.bodyworks < 48) {
+        wire::Row& r = s.bodywork[s.bodyworks++];
+        page(r, kRods.id, kRods.name, kRods.about);
+        if (look) {
+            const int at = rodsNow(upgrades::of(look));
+            set(r.status, at < 0 ? EN("None") : rods::set(rodsBoat(), at)->name);
+        }
+    }
     for (int k = 0; k < upgrades::kKinds; k++) {
         char id[8];
         snprintf(id, sizeof(id), "k%d", k);
         page(s.performance[k], id, upgrades::kAll[k].name, upgrades::kAbout[k]);
         if (look) set(s.performance[k].status, upgrades::kAll[k].names[upgrades::of(look).up.at[k]]);
-        if (!stats::gains(modelKey())) locked(s.performance[k], "This boat gains nothing from it");
+        if (!stats::gains(modelKey())) locked(s.performance[k], EN("This boat gains nothing from it"));
     }
 
     // Restore: the dirt and wear on the hull come off. The car mod shops do that when a car drives in; ours is a service, for
     // $200 (the user, 2026-12-22). A boat that gets dirty again can be restored again.
     wire::Row& clean = s.service[1];
-    set(clean.id, "restore"), set(clean.label, "Restore"), set(clean.title, "Restore"), set(clean.desc, "The Rub 'n' Tug Special: we go over every inch. Happy finish guaranteed."), set(clean.act, "BUY");
-    if (!look) locked(clean, "Register the boat first");
+    set(clean.id, "restore"), set(clean.label, EN("Restore")), set(clean.title, EN("Restore")), set(clean.desc, EN("The Rub 'n' Tug Special: we go over every inch. Happy finish guaranteed.")), set(clean.act, EN("BUY"));
+    if (!look) locked(clean, EN("Register the boat first"));
     else if (mods::On has; !mods::dirty(g_open.boat) &&  // the item: what was paid for counts, as the game says for some frames more that it is on
              (upgrades::of(look).in(mods::kDirtSlot) == upgrades::kNone || !mods::on(g_open.boat, has) || !mods::in(has, mods::kDirtSlot)))
-        clean.off = true, set(clean.icon, "check"), set(clean.status, "Restored"), set(clean.sign, "check");
+        clean.off = true, set(clean.icon, "check"), set(clean.status, EN("Restored")), set(clean.sign, "check");
     else wire::dollars(clean.price, sizeof(clean.price), kRestorePrice, "$"), clean.lacking = clean.off = m.dollars < kRestorePrice;
 
     wire::Row& reg = s.service[2];
-    set(reg.id, "register"), set(reg.label, "Register"), set(reg.title, "Register"), set(reg.desc, "Swap plates and register this vehicle as yours."), set(reg.act, "BUY");
+    set(reg.id, "register"), set(reg.label, EN("Register")), set(reg.title, EN("Register")), set(reg.desc, EN("Swap plates and register this vehicle as yours.")), set(reg.act, EN("BUY"));
     bool any = false;
     for (const bool o : owned) any |= o;
     const sizes::Size size = kind ? kind->size() : sizes::Size::none;
     const dock::Room room = dock::room(base, owned, size);
     set(reg.icon, "boat");
-    if (dock::isMine(g_open.boat)) reg.off = true, set(reg.icon, "check"), set(reg.sign, "check"), set(reg.status, "Registered");
-    else if (!kind || !kind->keeps || !price) locked(reg, "This boat can't be registered");
+    if (dock::isMine(g_open.boat)) reg.off = true, set(reg.icon, "check"), set(reg.sign, "check"), set(reg.status, EN("Registered"));
+    else if (!kind || !kind->keeps || !price) locked(reg, EN("This boat can't be registered"));
     else {
         const uint32_t fee = sale::boatFee(price, static_cast<int>(size), settings::now().registering);
         wire::dollars(reg.price, sizeof(reg.price), fee, "$"), reg.lacking = m.dollars < fee;
-        char t[40];
-        snprintf(t, sizeof(t), "%d/%d Stored boats", room.all - room.free, room.all);
-        if (size == sizes::Size::none) locked(reg, "Too big for any marina");
+        char t[96];
+        words::fill(t, TR("{stored}/{spaces} Stored boats"), {{"stored", words::Number(room.all - room.free)}, {"spaces", words::Number(room.all)}});
+        if (size == sizes::Size::none) locked(reg, EN("Too big for any marina"));
         else if (!any) locked(reg, sale::whyNoMarina(g_home));
-        else if (!room.all) locked(reg, size == sizes::Size::big ? "You need a marina with a big spot" : "You need a marina with a medium spot");
+        else if (!room.all) locked(reg, size == sizes::Size::big ? EN("You need a marina with a big spot") : EN("You need a marina with a medium spot"));
         else if (room.free <= 0) locked(reg, t);
         else set(reg.sign, "boat"), set(reg.status, t), reg.off = reg.lacking;
     }
 
     wire::Row& sell = s.service[3];
-    set(sell.id, "sell"), set(sell.label, "Sell"), set(sell.title, "Sell"), set(sell.desc, "Sell a vehicle to make money."), set(sell.act, "SELL");
-    if (const uint32_t get = salePrice(); !get) locked(sell, "This boat can't be sold");
-    else if (!gifts::canPay(m)) locked(sell, "You have no bank account yet"), g_asked = false;
+    set(sell.id, "sell"), set(sell.label, EN("Sell")), set(sell.title, EN("Sell")), set(sell.desc, EN("Sell a vehicle to make money.")), set(sell.act, EN("SELL"));
+    if (const uint32_t get = salePrice(); !get) locked(sell, EN("This boat can't be sold"));
+    else if (!gifts::canPay(m)) locked(sell, EN("You have no bank account yet")), g_asked = false;
     else {
-        wire::dollars(sell.price, sizeof(sell.price), get, "+ $"), set(sell.status, "Can be sold");
-        if (g_asked) wire::dollars(s.ask, sizeof(s.ask), get, "SELL FOR $"), strcat_s(s.ask, "?");
+        wire::dollars(sell.price, sizeof(sell.price), get, "+ $"), set(sell.status, EN("Can be sold"));
+        if (char sum[32]; g_asked) wire::dollars(sum, sizeof(sum), get, "$"), words::fill(s.ask, TR("SELL FOR {price}?"), {{"price", sum}});
     }
 
     if (g_page != Page::none && (look || trying())) fillPage(s, look, m.dollars);
@@ -1433,12 +1592,18 @@ void fill(uint8_t* base, const bool (&owned)[marinas::kCount]) {
         snprintf(r.id, sizeof(r.id), "%08X%08X", v.idHi, v.idLo);
         nameOf(v.key, r.label, sizeof(r.label));
         const int g = marinas::byItem(v.garage);
-        set(r.icon, "boat"), set(r.sign, "boat"), set(r.status, g >= 0 ? marinas::kAll[g].name : "Not in a marina");
+        set(r.icon, "boat"), set(r.sign, "boat"), set(r.status, g >= 0 ? marinas::kAll[g].name : EN("Not in a marina"));
     }
 }
 void send() {
-    while (g_state.stored > 0 && wire::stateJson(g_state, g_json, sizeof(g_json)) > 6400) g_state.stored--;  // VISE drops a longer one, and the menu would stand still
-    if (const size_t n = wire::stateJson(g_state, g_json, sizeof(g_json))) {
+    static constexpr const char* kTexts[] = {EN("SERVICES"), EN("COSMETICS"), EN("BODYWORK"), EN("PERFORMANCE"), EN("STORED BOATS"), EN("Nothing here for this boat."), EN("You have no registered boats."), EN("This boat comes one way only."), EN("RATING"), EN("NONE"), EN("PAINT TYPE"), EN("BACK"), EN("EXIT"), EN("YES"), EN("NO"), EN("This can't be undone.")};
+    if (wire::wordsJson(kTexts, static_cast<int>(sizeof(kTexts) / sizeof(kTexts[0])), g_json, sizeof(g_json), words::get)) emit("vicegarage.boatshop.words", g_json);
+    // VISE drops a longer one, and the menu would stand still: fewer boats, and a long page in a language of longer texts goes out in English.
+    constexpr size_t kMost = 6400;
+    const auto size = [](wire::Say say) { const size_t n = wire::stateJson(g_state, g_json, sizeof(g_json), say); return n ? n : sizeof(g_json); };
+    while (g_state.stored > 0 && size(words::get) > kMost) g_state.stored--;
+    const wire::Say say = size(words::get) > kMost ? wire::asItIs : words::get;
+    if (const size_t n = wire::stateJson(g_state, g_json, sizeof(g_json), say)) {
         if (n > 6000) game::logf("the shop's menu: %zu bytes", n);  // near what Luau takes
         emit(kState, g_json);
     }
@@ -1459,7 +1624,9 @@ void tryAnother(int by) {
         do at = (at + by + boats::kCount) % boats::kCount;
         while (!shown(boats::kKinds[at]));
         const uint64_t model = host::native(0x745232A5EAF4CDBFull, {boats::kKinds[at].model});  // the 64-bit one, as in dock::kindOf
-        if (!model || !loadModel(model)) { game::logf("test boat %08X: its model did not load", boats::kKinds[at].item); continue; }
+        if (!model) { game::logf("test boat %08X: no model", boats::kKinds[at].item); continue; }
+        const Model loaded(model);
+        if (!loaded.ready) { game::logf("test boat %08X: its model did not load", boats::kKinds[at].item); continue; }
         const auto sizeOf = [](uint64_t m, float (&low)[4], float (&high)[4]) { host::native(0x2FAB58182347222Aull, {m, reinterpret_cast<uint64_t>(low), reinterpret_cast<uint64_t>(high)}); };  // GET_MODEL_DIMENSIONS
         alignas(16) float low[4] = {}, high[4] = {};
         sizeOf(model, low, high);
@@ -1479,7 +1646,6 @@ void tryAnother(int by) {
                 calls::vehiclesNear(s.x, s.y, 12, [&](const Handle& h) {
                     if (!made && !(h == before) && !(h == g_mine) && host::native(0x6DEF2C9A2589560Cull, {h.a, h.b}) == model && !dock::isMine(h)) made = h;
                 });
-        host::native(0x9A3497DBF63B5E2Eull, {model});  // SET_MODEL_AS_NO_LONGER_NEEDED
         if (!made) { game::logf("test boat %08X: it was not made", boats::kKinds[at].item); continue; }
         dock::giveOwner(calls::player(), made);  // else the player, unseen on a boat in the water, trespasses
         hold(made, true);
@@ -1523,6 +1689,7 @@ void close() {
     }
 #endif
     outOfGarage(), noCamera(), minimap(true);
+    seatGuests(g_open.boat), g_guestCount = 0;
     if (calls::exists(g_open.boat)) hold(g_open.boat, false);
     SetEnvironmentVariableA(kOpen, nullptr);
     game::logf("the player leaves %s", shops::kAll[g_open.shop].name);
@@ -1536,14 +1703,14 @@ void sellIt(uint8_t* base) {
     const boats::Kind* kind = dock::kindOf(g_open.boat);
     g_asked = false;
     const owned::Vehicle* v = look && owned::read(base, g_all) ? g_all.byLook(look) : nullptr;
-    if (!get || !kind || (look && !v) || (!look && !gifts::pay(base, get))) return host::subtitle("The boat could not be sold.");
+    if (!get || !kind || (look && !v) || (!look && !gifts::pay(base, get))) return host::subtitle(EN("The boat could not be sold."));
     if (look) {
         owned::Money before;
         uint32_t full = 0;
-        if (!owned::money(base, before)) return host::subtitle("The boat could not be sold.");
+        if (!owned::money(base, before)) return host::subtitle(EN("The boat could not be sold."));
         listing::sale(v->key, true, full);
         // Refused, or no answer in time: what counts is whether the record is still there.
-        if (!gifts::sellOff(v->inventory, *v) && !(owned::read(base, g_all) && !g_all.byLook(look))) return host::subtitle("The boat could not be sold.");
+        if (!gifts::sellOff(v->inventory, *v) && !(owned::read(base, g_all) && !g_all.byLook(look))) return host::subtitle(EN("The boat could not be sold."));
         gifts::settle(base, before.dollars, full, get);
         upgrades::set(look, {}), lost_boats::changed();
         if (dock::outLook() == look) dock::out(0);
@@ -1559,7 +1726,12 @@ void sellIt(uint8_t* base) {
     if (calls::exists(sold)) dock::takeAway(sold);
     const Handle ped = calls::player();
     host::native(0x53E25C7ADC65CCAEull, {ped.a, ped.b, calls::two(s.onFoot.x, s.onFoot.y), bits(s.onFoot.z), 0, 0, 0, 0});  // SET_ENTITY_COORDS_NO_OFFSET
-    seen(), noCamera(), minimap(true), SetEnvironmentVariableA(kOpen, nullptr);
+    for (int i = 0; i < g_guestCount; i++)
+        if (Guest& g = g_guests[i]; stillHere(g, sold)) {
+            g.put = true, g.x = s.onFoot.x + 1.2f * static_cast<float>(i + 1), g.y = s.onFoot.y;
+            host::native(0x53E25C7ADC65CCAEull, {g.ped.a, g.ped.b, calls::two(g.x, g.y), bits(s.onFoot.z), 0, 0, 0, 0});
+        }
+    seen(), g_guestCount = 0, noCamera(), minimap(true), SetEnvironmentVariableA(kOpen, nullptr);
     g_open = {}, g_was = {}, g_page = Page::none, g_list = Where::hidden, g_hover = -1, g_gate.shut();
 }
 
@@ -1569,13 +1741,14 @@ void open(uint8_t* base, int at, const Handle& boat, const bool (&owned)[marinas
     ReleaseSRWLockShared(&g_lock);
     if (!here) {
         emit(kAsk, "{\"v\":1}");
-        return host::subtitle("The boat shop's menu needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install).");
+        return host::subtitle(EN("The boat shop's menu needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install)."));
     }
     const shops::Shop& s = shops::kAll[at];
     g_open = {}, g_open.shop = at, g_open.boat = boat, g_open.length = lengthOf(boat);
     SetEnvironmentVariableA(kOpen, "1");
     const float z = calls::position(boat).z;
     g_open.waterZ = z;
+    company(boat);
     if (const shops::Shop w = afloat(); true) lay(boat, w);
     hold(boat, true);
     if (!intoGarage(boat)) camera();
@@ -1589,6 +1762,7 @@ void open(uint8_t* base, int at, const Handle& boat, const bool (&owned)[marinas
 
 // Whether that part really stays on the boat: the game leaves off what doesn't go with the rest, without a word. Asked before it is paid.
 bool staysOn(uint32_t item) {
+    g_state.busy = true, send();  // the menu takes no keys meanwhile
     wear(&item, 1);
     for (int i = 0; i < 14 && g_settle; i++) moveCamera(), workLight(), host::wait(0), settle();
     mods::On has;
@@ -1609,6 +1783,22 @@ void buy(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&owne
         for (int i = 0; i < zoneColours(); i++) b.put(mods::slotOf(zoneColour(n)[i]), zoneColour(n)[i]);
         for (int i = 0; i < zoneTypes(); i++) b.put(mods::slotOf(zoneType(g_type)[i]), zoneType(g_type)[i]);
         snprintf(what, sizeof(what), "%s %08X, %s", zoneCalled(g_zone).name, paints::kColours[n].name, paints::kTypes[g_type].name);
+    } else if (g_page == Page::gear && d.id[0] == 'e' && n >= 0 && n <= carried::kSpots) {
+        const auto gear = static_cast<carried::Gear>(g_gear);
+        if (n && (!carried::spotName(g_open.boat, gear, n - 1) || carried::whyNot(gear, n - 1))) return send();
+        cost = n && !carried::has(b, gear) ? kCarried[g_gear].price : 0;  // it is paid for once: another spot costs nothing
+        if (!carried::choose(b, gear, n - 1)) return host::subtitle("This boat can take no more changes."), fill(base, owned), send();
+        g_gearShown = -1, snprintf(what, sizeof(what), "%s %s", n ? "with" : "without", kCarried[g_gear].name);
+    } else if (g_page == Page::rods && d.id[0] == 'r' && n >= 0 && n <= rods::kSets) {
+        const rods::Set* one = n ? rods::set(rodsBoat(), n - 1) : nullptr;
+        if (n && !one) return send();
+        if (one && !staysOn(one->item)) {
+            game::logf("fishing rods %08X don't stay on this boat: not sold", one->item);
+            return host::subtitle(EN("That doesn't go with what is on the boat now.")), putBack(), fill(base, owned), send();
+        }
+        cost = one && rodsNow(b) < 0 ? kRods.price : 0;  // paid for once: other holders cost nothing
+        if (!b.put(rods::kSlot, one ? one->item : upgrades::kNone)) return host::subtitle("This boat can take no more changes."), fill(base, owned), send();
+        snprintf(what, sizeof(what), "fishing rods: %s", one ? one->name : "none");
     } else if (const parts::Model* pm = partsHere(); pm && g_page == Page::part && d.id[0] == 'p' && g_part < pm->count && n >= 0 && n < choices(parts::kParts[pm->first + g_part])) {
         const parts::Part& p = parts::kParts[pm->first + g_part];
         const uint32_t item = choice(p, n);
@@ -1617,14 +1807,14 @@ void buy(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&owne
             const bool off = !item || lies(had, item);
             if (!off && inTheWayOf(lying(b), item)) return fill(base, owned), send();
             if (!off) {
-                wearAlso(p.slot, item);
+                g_state.busy = true, send(), wearAlso(p.slot, item);
                 for (int i = 0; i < 26 && g_settle; i++) moveCamera(), workLight(), host::wait(0), settle();
                 bool stays = true;
                 if (mods::On on; mods::on(g_open.boat, on))
                     for (int i = 0; i < g_look.n; i++) stays &= g_look.slot[i] != p.slot || mods::has(on, g_look.item[i]);
                 if (!stays) {
                     game::logf("part %08X: %08X doesn't stay on this boat: not sold", p.slot, item);
-                    return host::subtitle("That doesn't go with what is on the boat now."), putBack(), fill(base, owned), send();
+                    return host::subtitle(EN("That doesn't go with what is on the boat now.")), putBack(), fill(base, owned), send();
                 }
             }
             cost = off ? 0 : partPrice(p, item);
@@ -1634,22 +1824,29 @@ void buy(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&owne
                 if (item && had.item[i] != item) room &= b.add(p.slot, had.item[i]);
             if (!off) room &= b.add(p.slot, item);
             else if (!b.in(p.slot)) room &= b.put(p.slot, upgrades::kNone);
-            if (!room) return host::subtitle("This boat can take no more changes."), putBack(), fill(base, owned), send();
+            if (!room) return host::subtitle(EN("This boat can take no more changes.")), putBack(), fill(base, owned), send();
             snprintf(what, sizeof(what), "part %08X: %s %08X", p.slot, off ? "without" : "with", item);
         } else {
         cost = partPrice(p, choice(p, n));
         if (choice(p, n) && !staysOn(choice(p, n))) {
             game::logf("part %08X: %08X doesn't stay on this boat: not sold", p.slot, choice(p, n));
-            return host::subtitle("That doesn't go with what is on the boat now."), putBack(), fill(base, owned), send();
+            return host::subtitle(EN("That doesn't go with what is on the boat now.")), putBack(), fill(base, owned), send();
         }
-        if (!b.put(p.slot, choice(p, n) ? choice(p, n) : upgrades::kNone)) return host::subtitle("This boat can take no more changes."), fill(base, owned), send();
+        if (!b.put(p.slot, choice(p, n) ? choice(p, n) : upgrades::kNone)) return host::subtitle(EN("This boat can take no more changes.")), fill(base, owned), send();
         snprintf(what, sizeof(what), "part %08X: %08X", p.slot, choice(p, n));
         }
     } else return fill(base, owned), send();
     owned::Money m;
     g_state.busy = true, send();
-    if (!look || (cost && (!owned::money(base, m) || !gifts::spend(inventory, m, cost)))) host::subtitle("That could not be bought."), putBack();
-    else upgrades::set(look, b), wear(nullptr, 0), g_tried = false, game::logf("boat %08X: %s for $%u", look, what, cost);
+    if (!look || (cost && (!owned::money(base, m) || !gifts::spend(inventory, m, cost)))) host::subtitle(EN("That could not be bought.")), putBack();
+    else {
+        if (const int at = carried::spotOf(b, carried::kScuba), to = at < 0 ? at : carried::roomFor(carried::kScuba, at); to != at && carried::choose(b, carried::kScuba, to))
+            game::logf("the scuba gear moves from spot %d to %d: something stands there now", at, to);
+        upgrades::set(look, b), wear(nullptr, 0), g_tried = false, game::logf("boat %08X: %s for $%u", look, what, cost);
+        AcquireSRWLockExclusive(&g_lock);
+        g_todo.changed(GetTickCount64());
+        ReleaseSRWLockExclusive(&g_lock);
+    }
     fill(base, owned), send();
 }
 
@@ -1671,6 +1868,18 @@ void choose(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&o
             if (!strcmp(g.id, d.id)) g_list = g.where, g_page = Page::parts;
         if (!mods::on(g_open.boat, g_was)) game::logf("the boat's mods were not read");
         g_tried = false, g_hover = -1;
+        pointAtPage();
+        return fill(base, owned), send();
+    }
+    if (d.list == kBodywork && d.id[0] == 'r') {
+        if (!mods::on(g_open.boat, g_was)) game::logf("the boat's mods were not read");
+        g_tried = false, g_hover = -1, g_page = Page::rods;
+        pointAtPage();
+        return fill(base, owned), send();
+    }
+    if (d.list == kBodywork && d.id[0] == 'e') {
+        if (!mods::on(g_open.boat, g_was)) game::logf("the boat's mods were not read");
+        g_tried = false, g_hover = -1, g_page = Page::gear, g_gear = atoi(d.id + 1) % carried::kGears, g_gearShown = -1;
         pointAtPage();
         return fill(base, owned), send();
     }
@@ -1698,7 +1907,7 @@ void choose(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&o
     }
     // A test boat can be registered, and from then on it is one of the player's like any other.
     if (!strcmp(d.id, "sell")) return g_asked = true, fill(base, owned), send();
-    if (trying() && strcmp(d.id, "register") && !hooks::lookOf(g_open.boat.a, g_open.boat.b)) return host::subtitle("This is a test boat: register it to buy something for it."), send();
+    if (trying() && strcmp(d.id, "register") && !hooks::lookOf(g_open.boat.a, g_open.boat.b)) return host::subtitle(EN("This is a test boat: register it to buy something for it.")), send();
     if (d.list == kPage) return buy(base, d, inventory, owned);
     g_state.busy = true, send();
     if (!strcmp(d.id, "repair")) {
@@ -1706,8 +1915,9 @@ void choose(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&o
         owned::Money m;
         if (cost && owned::money(base, m) && gifts::spend(inventory, m, cost)) {
             host::native(0x562E51A9867EED7Dull, {g_open.boat.a, g_open.boat.b});  // SET_VEHICLE_FIXED
+            g_open.mended = GetTickCount64() + 300;
             game::logf("repaired for $%u", cost);
-        } else host::subtitle("The boat could not be repaired.");
+        } else host::subtitle(EN("The boat could not be repaired."));
     } else if (!strcmp(d.id, "restore")) {
         const uint32_t look = hooks::lookOf(g_open.boat.a, g_open.boat.b);
         upgrades::Boat b = upgrades::of(look);
@@ -1715,12 +1925,12 @@ void choose(uint8_t* base, const wire::Do& d, uint32_t inventory, const bool (&o
         if (look && b.put(mods::kDirtSlot, upgrades::kNone) && owned::money(base, m) && gifts::spend(inventory, m, kRestorePrice)) {
             mods::wash(g_open.boat), upgrades::set(look, b);
             game::logf("boat %08X: restored for $%u", look, kRestorePrice);
-        } else host::subtitle("The boat could not be restored.");
+        } else host::subtitle(EN("The boat could not be restored."));
     } else if (!strcmp(d.id, "register")) {
         const uint32_t out = dock::outLook();
         const bool done = dock::enroll(base, g_open.boat, inventory, owned);
         if (done && trying()) dock::out(out);  // it goes to its berth, and the boat the player came with stays the one out
-        if (!done) host::subtitle("The boat could not be registered.");
+        if (!done) host::subtitle(EN("The boat could not be registered."));
         else if (g_open.trailer) unmark(g_open.boat);  // now it has the mark: off again while it is in the garage
     }
     fill(base, owned), send();
@@ -1741,14 +1951,44 @@ void stop() {
     if (a && a->unsubscribe_event && (g_sub.id || g_sub.generation)) a->unsubscribe_event(a->ctx, g_sub), g_sub = {};
     g_file.remove();
 }
+// The letters of the boats' and makers' names, for VISE to draw before a menu opens (words::Letters); those of our own texts come from family.cpp.
+constexpr const char* kModels[] = {"squalo", "speeder700gt", "fortune", "seashark", "seaenchantress", "airgator", "dibnah", "azure", "marquis", "flatdeck", "dinghy", "skivvy", "tao", "torlan",
+                                   "nepa", "hemming", "seacab", "rhode", "shasa", "cretacean", "clarion", "calder", "sedna", "yakuruna", "kayak"};
+void sendLetters() {
+    static uint32_t done = 0;
+    const uint32_t now = words::language();
+    AcquireSRWLockShared(&g_lock);
+    const bool here = g_here;
+    ReleaseSRWLockShared(&g_lock);
+    if (!here || !now || now == done) return;
+    done = now;
+    const auto all = std::make_unique<words::Letters>();
+    for (const boats::Kind& k : boats::kKinds) {
+        char name[128];
+        nameOf(k.item, name, sizeof(name), ""), all->add(name);
+    }
+    for (const char* m : kModels) {
+        char name[128];
+        if (const uint32_t maker = static_cast<uint32_t>(host::native(0xC25D404CF77FA2CDull, {signs::key64(m)}))) nameOf(maker, name, sizeof(name), ""), all->add(name);  // _GET_VEHICLE_MAKE_NAME_HASH_FROM_MODEL
+    }
+    if (!all->count()) return;
+    emit("vicegarage.boatshop.letters", ("{\"v\":1,\"text\":\"" + all->text() + "\"}").c_str());
+    game::logf("the shop's menu: %d letters of names asked for before it opens", all->count());
+}
 void saveLoaded() { close(), g_gate.open(); }
 void home(int reached) { g_home = reached; }
 Handle boat() { return g_open.boat; }
 
 void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount]) {
     static bool first = true;
+    if (g_open.shop < 0) sendLetters();
     settle();
     upgrades::inShop(g_open.shop >= 0 ? g_open.boat.a : 0, g_open.shop >= 0 ? g_open.boat.b : 0);
+    if (g_open.shop >= 0 && calls::exists(g_open.boat)) {
+        const upgrades::Boat b = upgrades::of(hooks::lookOf(g_open.boat.a, g_open.boat.b));
+        const auto on = [&](carried::Gear g) { return g_page == Page::gear && g_gear == g && g_gearShown >= 0 ? g_gearShown - 1 : carried::spotOf(b, g); };
+        carried::tryOn(g_open.boat, on(carried::kScuba));
+    } else carried::tryOn({}, -1);
     const Handle v = calls::vehicleOf(ped);
     if (first) {
         first = false;
@@ -1784,18 +2024,27 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
         }
 #endif
         const wire::Do d = next();
+        if (g_open.mended && GetTickCount64() >= g_open.mended) g_open.mended = 0, fill(base, owned), send();
         if (g_asked && d.what != wire::What::none) {  // yes, or anything else for no
             g_asked = false;
-            if (d.what == wire::What::row && !strcmp(d.id, "yes")) g_state.busy = true, send(), sellIt(base);
+            if (d.what == wire::What::row && !strcmp(d.id, "yes")) { const AtWork now; g_state.busy = true, send(), sellIt(base); }
             if (g_open.shop < 0) return;
             if (d.what != wire::What::exit) return fill(base, owned), send();
         }
         if (d.what == wire::What::exit) return close();
         if (d.what == wire::What::back) {  // from a part to the list it was opened from, else to the tabs
-            putBack();
+            putBack(), g_gearShown = -1;
             if (g_page == Page::part && g_list != Where::hidden) g_page = Page::parts;
             else g_page = Page::none, g_list = Where::hidden;
             return point(nullptr), fill(base, owned), send();
+        }
+        if (g_page == Page::gear && d.what == wire::What::hover) return g_gearShown = d.id[0] == 'e' ? std::clamp(atoi(d.id + 1), 0, carried::kSpots) : 0, pointAtPage();
+        if (g_page == Page::rods && d.what == wire::What::hover) {  // tried on
+            const int n = d.id[0] == 'r' ? atoi(d.id + 1) : 0;
+            const rods::Set* one = n > 0 ? rods::set(rodsBoat(), n - 1) : nullptr;
+            const uint32_t item = one ? one->item : 0;
+            wear(&item, one ? 1 : 0, nullptr, 0, one ? 0 : rods::kSlot);
+            return point(rodsFocus(one ? n - 1 : 0));
         }
         if (g_page == Page::part && d.what == wire::What::hover) {  // tried on
             const parts::Model* m = partsHere();
@@ -1820,7 +2069,7 @@ void frame(uint8_t* base, const Handle& ped, const bool (&owned)[marinas::kCount
             if (d.what != wire::What::hover) fill(base, owned), send();  // another group's colours, or other prices
             return;
         }
-        if (d.what == wire::What::row) choose(base, d, calls::inventoryOf(ped), owned);
+        if (d.what == wire::What::row) { const AtWork now; choose(base, d, calls::inventoryOf(ped), owned); }
         return;
     }
     const calls::Vec p = calls::position(v ? v : ped);  // far from every shop, in a boat or not: the next one may open

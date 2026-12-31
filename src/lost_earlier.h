@@ -19,12 +19,13 @@ struct Offer {
     uint8_t marinas = 0;  // a bit for each it does not have
 };
 // numbers: of all vehicles the game has anywhere; since: this play, whose own list is none. Newest first; of lists that would bring back the same, the newest one.
-inline std::vector<Offer> offers(const std::vector<looks::Kept>& all, const std::vector<uint32_t>& numbers, uint8_t owned, int homes, uint32_t since) {
+inline std::vector<Offer> offers(const std::vector<looks::Kept>& all, const std::vector<uint32_t>& numbers, uint8_t owned, int homes, uint32_t since, bool anyStory = true) {
     std::vector<Offer> out;
     std::vector<std::pair<std::vector<uint32_t>, uint8_t>> had;
     for (const looks::Kept& k : all) {
         Offer o;
         if (k.since == since || lost::unpack(k.list.data(), k.list.size(), o.list) != lost::Got::good || homes < o.list.homes) continue;  // not boats of a later time
+        if (!anyStory && !lost::mayOffer(o.list, homes, numbers)) continue;
         o.when = k.when, o.dollars = k.dollars, o.marinas = static_cast<uint8_t>(o.list.owned & ~owned);
         for (lost::Thing& t : o.list.things) t.missing = false;
         std::vector<uint32_t> gone;

@@ -103,6 +103,15 @@ void fillIn(const owned::Vehicle& v, uint32_t number, uint32_t look, uint32_t sl
     setAway(v.item, slot, garage);
 }
 
+// Paid for, but its record has not come in time: it is written as soon as it does. Without that it had no look, blocked its berth and nobody saw it.
+struct Late { uint32_t item = 0, number = 0, look = 0, slot = 0, garage = 0; ULONGLONG until = 0; };
+Late g_late[4];
+bool later(const Late& l) {
+    for (Late& x : g_late)
+        if (!x.item) return x = l, x.until = GetTickCount64() + 120000, true;
+    return false;
+}
+
 // Registers the boat straight into a berth. It never becomes the vehicle the character uses: that stays the car it was.
 bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uint32_t inventory, uint32_t price, uint32_t fee, const bool (&owned)[kCount]) {
     const calls::Vec p = calls::position(boat);
@@ -115,9 +124,9 @@ bool into(uint8_t* base, const calls::Handle& boat, const boats::Kind& kind, uin
     if (!pay(inventory, money, kind.item, price, fee, b.holder, b.slot)) return false;
     // Paid for: from here on it is the player's whatever happens.
     const owned::Vehicle* v = arrived(base, kind.item, b.slot);
-    if (!v) return game::logf("the boat was bought but is not there"), true;
     const uint32_t number = static_cast<uint32_t>(GetTickCount64()) * 0x9E3779B1u | 1;
-    fillIn(*v, number, look, b.slot, kAll[b.marina].item);
+    if (v) fillIn(*v, number, look, b.slot, kAll[b.marina].item);
+    else game::logf("the boat was bought but is not there yet: %s", later({kind.item, number, look, b.slot, kAll[b.marina].item}) ? "waiting for it" : "too many wait");
     hooks::own(boat.a, boat.b, look);
     setOut(look);  // the one out now: else the one out before is kept and this one is sent to its berth (seen 2026-12-21)
     host::native(0x562E51A9867EED7Dull, {boat.a, boat.b});  // SET_VEHICLE_FIXED, as a pay and spray does
@@ -192,7 +201,22 @@ void recallOut() {
     char t[16];
     if (GetEnvironmentVariableA(kOutKept, t, sizeof(t))) g_out = strtoul(t, nullptr, 16);
 }
-void saveLoaded() { g_number = {}, setOut(0), g_car[0] = g_car[1] = {}; }
+void saveLoaded() {
+    g_number = {}, setOut(0), g_car[0] = g_car[1] = {};
+    for (Late& l : g_late) l = {};
+}
+void late(uint8_t* base) {
+    for (Late& l : g_late) {
+        if (!l.item) continue;
+        if (GetTickCount64() > l.until) { game::logf("%08X never came", l.look), l = {}; continue; }
+        if (!owned::read(base, g_all)) return;
+        for (int i = 0; i < g_all.count; i++)
+            if (const owned::Vehicle& v = g_all.all[i]; v.key == l.item && v.slot == l.slot && !v.look) {
+                fillIn(v, l.number, l.look, l.slot, l.garage), game::logf("%08X has come late", l.look), l = {};
+                break;
+            }
+    }
+}
 
 // When the game hears that the player leaves a garage, it looks up which stored vehicle the one they sit in is, by a number it has put on it, and makes
 // that the vehicle in use. A boat is never that (the user's rule), so its number is off while the game looks (recorded 2026-12-21: within 0.1 s).
@@ -459,7 +483,7 @@ bool bringBack(uint8_t* base, uint32_t inventory, const boats::Kind& kind, uint3
         if (h.taken[t] == slot) return game::logf("berth %d of %s is taken", berth, kAll[marina].name), false;
     if (!pay(inventory, money, kind.item, price, 0, h, slot)) return false;
     const owned::Vehicle* v = arrived(base, kind.item, slot);
-    if (!v) return game::logf("%08X was given but is not there", kind.item), false;
+    if (!v) return game::logf("%08X was given but is not there yet", kind.item), later({kind.item, number, look, slot, kAll[marina].item});
     fillIn(*v, number, look, slot, kAll[marina].item);
     return true;
 }

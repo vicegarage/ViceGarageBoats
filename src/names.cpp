@@ -12,6 +12,7 @@
 #include "rows.h"
 #include "shops.h"
 #include "where.h"
+#include "words.h"
 
 namespace names {
 namespace {
@@ -45,13 +46,18 @@ static_assert((kGroupText + 1) * sizeof(Text) <= 0x400 && kShopWords + shops::kC
 // texts from their ids, so the one it asks for is changed there.
 constexpr uint32_t kBerthWord = 0x7647B590;
 struct Berth { uint32_t key; char words[96]; };
-constexpr Berth kBerthWords[] = {{0x75F513FA, "Secure ~b~berths~b~ for your boats. Boats moored here will be safe until you take them out."},
-                                 {0xC9AF6B1C, "Berths"},              // Parking Spots
-                                 {0x28289E3D, "+1 Empty Berth"},      // +1 Empty Parking Spot
-                                 {0x6626C03C, "+~1~ Empty Berths"},   // the same for more
-                                 {0x45F38A6E, "Berths Full"}};        // Parking Full
+constexpr Berth kBerthWords[] = {{0x75F513FA, EN("Secure ~b~berths~b~ for your boats. Boats moored here will be safe until you take them out.")},
+                                 {0xC9AF6B1C, EN("Berths")},              // Parking Spots
+                                 {0x28289E3D, EN("+1 Empty Berth")},      // +1 Empty Parking Spot
+                                 {0x6626C03C, EN("+~1~ Empty Berths")},   // the same for more
+                                 {0x45F38A6E, EN("Berths Full")},         // Parking Full
+                                 {0x7647B595, "Boat Hoes"}};          // no words of the game's: who sends the notice about a bought marina
 constexpr int kBerthTexts = sizeof(kBerthWords) / sizeof(kBerthWords[0]);
+constexpr uint32_t kBoatHoes = kBerthWord + kBerthTexts - 1;
+static_assert(kBerthWords[kBerthTexts - 1].key == kBoatHoes, "our own words come last, under their own id");
 Text* g_berths;  // in memory of its own, never freed either
+char* g_spare;  // two rooms for each text below in the game's language: the one not in use is written, then it takes over
+constexpr size_t kRoom = 0x400;
 Text* g_ours;  // one for each marina. Never freed, as the game may keep a text
 
 Text* hkFind(uint32_t tables, void* list, uint32_t key) {
@@ -93,7 +99,7 @@ template <class T> bool get(T& to, const void* from) { return reinterpret_cast<u
 void sayBerths(uint8_t** field) {
     uint8_t *list = nullptr, *all = nullptr, *entry = nullptr, *record = nullptr;
     uint32_t n = 0, place = 0;
-    if (!get(list, field) || !get(all, list + 8) || !get(n, all + 0x18) || n > kMostRecords) return;
+    if (!get(list, field) || !get(all, list + 8) || !get(n, list + 0x10) || n > kMostRecords) return;
     for (uint32_t i = 0; i < n; i++) {
         if (!get(entry, all + 0x28 + 8 * i) || !get(record, entry + 8) || !get(place, record + kPlace)) return;  // some other app's list
         const int marina = marinas::byPlace(place);
@@ -103,8 +109,8 @@ void sayBerths(uint8_t** field) {
         uint32_t number = 1;
         if (marina < 0 || !get(line, record + kLine) || !get(holder, line) || !get(text, holder.text)) continue;
         if (text.key != kSpots || text.users != 1 || !get(number, reinterpret_cast<uint8_t*>(text.numbers) + 8) || number) continue;
-        char words[64] = {};
-        marinas::berthsText(marinas::kAll[marina], words, sizeof(words));
+        char words[200] = {};
+        marinas::berthsText(marinas::kAll[marina], words, sizeof(words), words::get);
         if (reinterpret_cast<uintptr_t>(text.words) > 0xFFFF) rows::copy(text.words, words, strlen(words) + 1);
     }
 }
@@ -117,6 +123,8 @@ void hkListTold(uint8_t** list) {
 // That text, too, is made from its words and the number, in a buffer of its own.
 constexpr uint32_t kAdded = 0x93170F9C;  // "+~1~ Parking spots"
 std::atomic<int> g_got{-1};
+std::atomic<uint8_t*> g_notice{nullptr};  // the text of a marina's notice, from when it is made until the screen hears of the notice
+std::atomic<uint64_t> g_appPicture{0};
 using MakeText = void* (*)(uint8_t** field, uint32_t, uint32_t key, void* numbers, void* more);
 MakeText o_makeText;
 void* hkMakeText(uint8_t** field, uint32_t a, uint32_t key, void* numbers, void* more) {
@@ -130,20 +138,72 @@ void* hkMakeText(uint8_t** field, uint32_t a, uint32_t key, void* numbers, void*
     uint32_t number = 1;
     if (marina < 0 || !get(line, field) || !get(holder, line) || !get(text, holder.text)) return r;
     if (text.key != kAdded || text.users != 1 || !get(number, reinterpret_cast<uint8_t*>(text.numbers) + 8) || number) return r;
-    char words[64] = "+";
-    marinas::berthsText(marinas::kAll[marina], words + 1, sizeof(words) - 1);
-    if (reinterpret_cast<uintptr_t>(text.words) > 0xFFFF) rows::copy(text.words, words, strlen(words) + 1);
+    char words[200] = "+";
+    marinas::berthsText(marinas::kAll[marina], words + 1, sizeof(words) - 1, words::get);
+    if (reinterpret_cast<uintptr_t>(text.words) > 0xFFFF) rows::copy(text.words, words, strlen(words) + 1), g_notice = line;
     return r;
+}
+
+// That notice comes from the car delivery app. A marina's is to come from ours (the user, 2026-12-28): its sender's name and picture are changed before the
+// screen hears that the notice was added to its list. The game puts it together and adds it right after it has made the text.
+constexpr uint32_t kSender = 0x14, kLines = 0x28, kPicture = 0x38;  // in a notice: the id of the sender's name, the list of its lines, the picture's name
+constexpr uint32_t kLineText = 0x18;                                // in a line
+constexpr uint32_t kCarDelivery = 0x90E1654F;
+// Asked for by the script's own call "added to a list", not by the function behind it: that one belongs to the rows of the delivery app, and ViceGaragePics turns itself
+// off when another mod has it first (2026-12-28).
+struct Call { uint8_t** given; };  // what the script gave: the list's field, then the place in it
+using AddedAt = void (*)(Call* call);
+AddedAt o_addedAt;
+uint8_t* itemOf(const void* field, int at) {  // of the list a field points to
+    uint8_t *list = nullptr, *all = nullptr, *entry = nullptr, *item = nullptr;
+    uint32_t room = 0;
+    if (at < 0 || !get(list, field) || !get(all, list + 8) || !get(room, all + 0xC) || static_cast<uint32_t>(at) >= room || room > kMostRecords) return nullptr;
+    return get(entry, all + 0x28 + 8 * at) && get(item, entry + 8) ? item : nullptr;
+}
+void hkAddedAt(Call* call) {
+    if (uint8_t* const text = g_notice.load()) {
+        uint32_t sender = 0;
+        uint8_t* said = nullptr;
+        uint8_t** given = nullptr;
+        uint8_t* list = nullptr;
+        int at = -1;
+        const bool heard = get(given, call) && get(list, given) && get(at, given + 1);
+        uint8_t* const notice = heard ? itemOf(list, at) : nullptr;
+        const uint64_t picture = g_appPicture;
+        if (notice && get(sender, notice + kSender) && sender == kCarDelivery)
+            if (uint8_t* const line = itemOf(notice + kLines, 0); line && get(said, line + kLineText) && said == text) {
+                g_notice = nullptr;
+                if (picture) rows::copy(notice + kSender, &kBoatHoes, sizeof(kBoatHoes)), rows::copy(notice + kPicture, &picture, sizeof(picture));
+            }
+    }
+    o_addedAt(call);
 }
 
 }  // namespace
 
 void got(int marina) { g_got = marina; }
+void appPicture(uint64_t name) { g_appPicture = name; }
+
+// The map's words in the game's language: when it has changed.
+void speak() {
+    if (!g_spare) return;
+    static int turn[kBerthTexts + 1];
+    for (int i = 0; i <= kBerthTexts; i++) {
+        Text& t = i < kBerthTexts ? g_berths[i] : g_ours[kAboutText];
+        char now[kRoom];
+        words::fill(now, words::get(i < kBerthTexts ? kBerthWords[i].words : shops::kAbout));
+        if (!strcmp(now, t.words)) continue;
+        char* to = g_spare + (i * 2 + (turn[i] ^= 1)) * kRoom;
+        strcpy_s(to, kRoom, now);
+        t.words = to;
+    }
+}
 
 const char* add() {
     uint8_t* m = memory(0x1000);
     uint8_t* b = memory(sizeof(kBerthWords) + kBerthTexts * sizeof(Text));
     if (!m || !b) return "no memory";
+    g_spare = reinterpret_cast<char*>(memory(kRoom * 2 * (kBerthTexts + 1)));
     g_berths = reinterpret_cast<Text*>(b);
     memcpy(b + kBerthTexts * sizeof(Text), kBerthWords, sizeof(kBerthWords));
     for (int i = 0; i < kBerthTexts; i++) g_berths[i].words = reinterpret_cast<const Berth*>(b + kBerthTexts * sizeof(Text))[i].words;
@@ -164,9 +224,11 @@ const char* add() {
     char* group = reinterpret_cast<char*>(m + kGroupWords);
     strcpy_s(group, kAboutWords - kGroupWords, shops::kGroupName);
     g_ours[kGroupText].words = group;
+    speak();
     if (const char* why = over::hook(where::rva(where::kListTold), &hkListTold, &o_listTold)) game::logf("the realty app says parking spots of the marinas: %s", why);
     if (const char* why = over::hook(where::rva(where::kFindText), &hkFind, &o_find)) return why;
     if (const char* why = over::hook(where::rva(where::kMakeText), &hkMakeText, &o_makeText)) game::logf("the map and the car delivery app say parking spots of the marinas: %s", why);
+    if (const char* why = over::hook(where::rva(where::kAddedAt), &hkAddedAt, &o_addedAt)) game::logf("the notice about a bought marina comes from the car delivery app: %s", why);
     return nullptr;
 }
 
